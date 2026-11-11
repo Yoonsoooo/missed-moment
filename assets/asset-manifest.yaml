@@ -1,0 +1,20 @@
+# 놓친순간 에셋 목록 — 에셋마다 용도·사용처·출처·쓰면 안 되는 곳을 적어요.
+# 새 에셋을 넣으면 여기에도 한 줄 추가해 주세요. (인수인계서 7.3, 워크플로 가이드 5장)
+
+fonts:
+  - asset_id: font_pretendard
+    type: font
+    files:
+      - assets/fonts/Pretendard-Regular.otf   # 400
+      - assets/fonts/Pretendard-SemiBold.otf  # 600
+      - assets/fonts/Pretendard-Bold.otf      # 700
+    license_file: assets/fonts/LICENSE-Pretendard.txt
+    license: SIL Open Font License 1.1
+    source: "https://github.com/orioncactus/pretendard (태그 v1.3.9, packages/pretendard/dist/public/static)"
+    added: "2026-11-11"
+    registered_in: pubspec.yaml (family Pretendard)
+    usage:
+      - 앱의 모든 글자 (lib/theme/app_text.dart AppText.fontFamily)
+    do_not_use:
+      - 글꼴 파일만 따로 판매하거나 다른 이름 없이 수정본을 Pretendard 이름으로 배포 (OFL 조건)
+      - 400·600·700 외 굵기 (파일을 넣지 않았음, DESIGN 5장)

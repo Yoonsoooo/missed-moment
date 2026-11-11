@@ -1,0 +1,815 @@
+# 놓친순간 — SCREEN_STATES (화면별 상태 정본)
+#
+# 다루는 것: 화면마다 "어떤 상태가 있고, 그때 사용자에게 무엇이 보이고, 시스템은 무엇을 하는가".
+# 다루지 않는 것: 화면 구조(IA.md), 이동 순서(USER_FLOW.md), 정확한 색·크기(DESIGN.md).
+# 읽는 법: screens > S1~S9 > states 목록. 한 줄 = 한 상태.
+#   id         : 화면ID.상태이름 — 테스트 이름과 코드 주석에서 이 id로 가리킨다
+#   kind       : default | loading | success | empty | error | offline | unauthorized | 화면 고유 상태
+#   when       : 언제 이 상태가 되는가
+#   user_sees  : 사용자에게 보이는 것 (문구는 해요체, DESIGN.md 9장)
+#   system     : 앱이 하는 일 (Firebase 처리는 services/ 함수가 함)
+#   test       : required(자동 테스트 필수) | recommended(자동 테스트 권장) | manual(실기기·에뮬레이터로 확인)
+#   test_type  : unit | widget | integration | manual
+#   slice      : true면 단계 7 Vertical Slice에 포함 (USER_FLOW.md 5장)
+#   decision   : 이 문서(단계 2)에서 새로 정한 값 — 5장 decisions의 P번호. 2026-11-11 사용자 확정
+#   refs       : 근거 (PRD 기능 ID·규칙, IA·USER_FLOW 장, DESIGN 장, 미결 Q)
+
+meta:
+  title: 놓친순간 화면별 상태
+  version: "0.2"
+  stage: "단계 2 State Model 확정"
+  updated: "2026-11-11"
+  sources:
+    - docs/PRD.md v0.2 (5.2 수용 기준, 5.3 규칙 R1~R4, 8장 비기능 N1~N8)
+    - docs/IA.md v0.2 (화면 9개, D1~D5)
+    - docs/USER_FLOW.md v0.2 (3장 예외 흐름, 4장 화면 전환)
+    - docs/DESIGN.md v1.1 (7.1 버튼 상태, 7.3 텍스트 필드 상태, 7.12 빈 상태·로딩)
+  changelog:
+    - date: "2026-11-11"
+      version: "0.1"
+      note: 화면 9개 상태 초안, 공통 규칙, 확인이 필요한 제안 P1~P9
+    - date: "2026-11-11"
+      version: "0.2"
+      note: 사용자가 P1~P9와 PRD Q5를 제안대로 확정. proposal 표시를 decision으로 바꿈
+
+# ─────────────────────────────────────────────
+# 1. 공통 상태 정의 — 모든 화면이 같은 뜻으로 쓴다
+# ─────────────────────────────────────────────
+common_states:
+  default: 데이터가 준비되어 사용자가 할 일을 할 수 있는 기본 상태
+  loading: 서버 응답을 기다리는 상태. 0.3초 안에 끝나면 아무것도 띄우지 않고, 넘으면 실제 레이아웃 모양의 스켈레톤(surface-muted)을 보여 준다 (DESIGN 7.12, TDS "기다릴 게 없으면 로딩을 띄우지 않음")
+  success: 요청이 성공해 결과가 보이는 상태
+  empty: 성공했지만 보여 줄 데이터가 없는 상태. block-neutral 원 120 + 아이콘 + title3 한 줄 + body2 한 줄 (DESIGN 7.12)
+  error: 요청이 실패한 상태. 무엇이 안 됐는지 + 다음 행동(다시 시도)을 문장으로 보여 준다. 입력한 내용은 지우지 않는다
+  offline: 기기가 인터넷에 연결되지 않은 상태. 2장 G1 규칙을 따른다
+  unauthorized: 익명 로그인이 안 됐거나 풀린 상태. 2장 G2 규칙을 따른다
+
+# ─────────────────────────────────────────────
+# 2. 모든 화면에 걸리는 규칙
+# ─────────────────────────────────────────────
+global:
+  - id: G1.offline
+    kind: offline
+    when: 어느 화면에서든 인터넷 연결이 끊김
+    user_sees: "화면 맨 위 얇은 띠 '인터넷 연결이 끊겼어요' (팝업·소리 없음). 연결되면 띠가 사라짐"
+    system: 쓰기 요청은 기기에 대기했다가 다시 연결되면 자동 전송(Firestore 오프라인 지속성). 읽기는 마지막으로 받은 값을 보여 줌. 끊김 감지 방식은 단계 8에서 정함
+    test: manual
+    test_type: manual
+    slice: false
+    refs: [PRD N5, USER_FLOW 3장, DESIGN 원칙 5]
+  - id: G2.unauthorized
+    kind: unauthorized
+    when: 익명 로그인 실패, 또는 사용 중에 로그인이 풀림
+    user_sees: "S1으로 돌아가 '연결을 확인하고 다시 시도해 주세요' + [다시 시도]"
+    system: 익명 로그인을 다시 시도. 성공하면 같은 익명 ID로 이어짐(앱을 지우지 않은 한)
+    test: required
+    test_type: widget
+    slice: true
+    refs: [PRD Q8, USER_FLOW 3.1]
+  - id: G3.large_text
+    kind: 접근성 확인
+    when: 시스템 글자 크기를 최대(200%)로 키움
+    user_sees: 글자가 잘리거나 겹치지 않고 줄바꿈됨. 고정 높이 대신 최소 높이
+    system: 화면마다 큰 글씨 위젯 테스트 1개 이상
+    test: recommended
+    test_type: widget
+    slice: false
+    refs: [PRD N6, DESIGN 10장]
+  - id: G4.reduced_motion
+    kind: 접근성 확인
+    when: 시스템 '동작 줄이기'가 켜짐
+    user_sees: 눌림 확대·숫자 밀려 올라가기·흔들림 없이 즉시 바뀜
+    system: MediaQuery.disableAnimations를 확인
+    test: recommended
+    test_type: widget
+    slice: false
+    refs: [DESIGN motion, DESIGN 10장]
+  - id: G5.button_loading
+    kind: loading
+    when: 버튼을 눌러 서버 응답을 기다림
+    user_sees: 버튼 글자 대신 점 3개, 버튼 너비는 그대로, 다시 누를 수 없음
+    system: 같은 요청이 두 번 나가지 않게 막음
+    test: required
+    test_type: widget
+    slice: true
+    refs: [DESIGN 7.1]
+
+# ─────────────────────────────────────────────
+# 3. 화면별 상태
+# ─────────────────────────────────────────────
+screens:
+
+  S1:
+    name: 시작 · 역할 선택
+    owner: 이은재
+    mode: 공통
+    states:
+      - id: S1.default
+        kind: default
+        when: 익명 로그인이 끝남
+        user_sees: "가치 한 줄 '놓친 순간을 버튼 하나로 남겨요', 카드 [학생으로 참여] / [교수님으로 수업방 만들기], [내 수업 목록], '이름은 저장되지 않아요'"
+        system: 익명 ID 확보
+        test: required
+        test_type: widget
+        slice: true
+        refs: [PRD F1, IA S1]
+      - id: S1.signing_in
+        kind: loading
+        when: 앱을 처음 열어 익명 로그인 중 (0.3초 넘을 때만 보임)
+        user_sees: 카드가 흐리게 보이고 누를 수 없음
+        system: 익명 로그인 요청
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [USER_FLOW 3.1]
+      - id: S1.unauthorized
+        kind: unauthorized
+        when: 익명 로그인 실패
+        user_sees: "'연결을 확인하고 다시 시도해 주세요' + [다시 시도], 카드는 누를 수 없음"
+        system: "[다시 시도]를 누르면 로그인 재시도"
+        test: required
+        test_type: widget
+        slice: true
+        refs: [G2.unauthorized, PRD Q8]
+      - id: S1.offline
+        kind: offline
+        when: 앱을 열 때부터 인터넷이 없음
+        user_sees: G1 띠 + 카드 누를 수 없음
+        system: 연결되면 자동으로 로그인 재시도
+        test: manual
+        test_type: manual
+        slice: false
+        refs: [G1.offline]
+
+  S2:
+    name: 수업 참여
+    owner: 이은재
+    mode: 학생
+    states:
+      - id: S2.empty_input
+        kind: default
+        when: 화면에 처음 들어옴
+        user_sees: "6칸이 비어 있고 첫 칸 테두리 강조, 숫자 키패드가 열림, [입장하기] 비활성, '이름은 저장되지 않아요'"
+        system: 첫 칸에 포커스
+        test: required
+        test_type: widget
+        slice: true
+        refs: [PRD F3, DESIGN 7.4]
+      - id: S2.typing
+        kind: 입력 중
+        when: 1~5자리 입력
+        user_sees: 입력한 칸에 숫자(고정폭), 다음 칸 강조, [입장하기] 비활성
+        system: 숫자만 받음(문자·기호 무시), 최대 6자리. 지우기를 누르면 앞 칸으로
+        test: required
+        test_type: unit
+        slice: true
+        refs: [PRD F3, USER_FLOW 3.2]
+      - id: S2.checking
+        kind: loading
+        when: 6자리를 채움 (자동) 또는 [입장하기]를 누름
+        user_sees: 칸은 잠기고 [입장하기]가 점 3개 로딩
+        system: services의 코드 확인 함수 호출 (수업 존재·상태 확인)
+        test: required
+        test_type: widget
+        slice: true
+        refs: [G5.button_loading]
+      - id: S2.success
+        kind: success
+        when: 진행 중인 수업을 찾음
+        user_sees: S5로 이동 (이 화면은 기록에서 사라짐 — 뒤로 가면 S1)
+        system: 참여 기록 저장 후 화면 교체(pushReplacement)
+        test: required
+        test_type: integration
+        slice: true
+        refs: [USER_FLOW 4장]
+      - id: S2.already_joined
+        kind: success
+        when: 전에 참여한 진행 중 수업의 코드
+        user_sees: 오류 없이 S5로 이동, 이전 기록 그대로
+        system: 참여 기록을 새로 만들지 않음
+        test: required
+        test_type: integration
+        slice: false
+        refs: [USER_FLOW 3.2, PRD 11.3 중복 입장]
+      - id: S2.not_found
+        kind: error
+        when: 없는 코드
+        user_sees: "모든 칸 테두리 빨강 + 짧은 흔들림 + '없는 코드예요. 다시 확인해 주세요'. 숫자를 고치면 오류 표시가 사라짐"
+        system: 입력은 지우지 않음
+        test: required
+        test_type: widget
+        slice: true
+        refs: [DESIGN 7.4, DESIGN 9장]
+      - id: S2.ended
+        kind: error
+        when: 종료된 수업의 코드
+        user_sees: "'이미 끝난 수업이에요. 교수님께 새 코드를 받아 주세요'"
+        system: 입장시키지 않음
+        test: required
+        test_type: widget
+        slice: false
+        decision: P7
+        refs: [IA D2, USER_FLOW 3.2]
+      - id: S2.network_error
+        kind: error
+        when: 확인 중 연결이 끊기거나 서버 오류
+        user_sees: "'연결이 불안정해요. 다시 시도해 주세요' + [입장하기] 다시 활성. 입력한 숫자는 그대로"
+        system: 자동 재시도 없음(사용자가 다시 누름)
+        test: required
+        test_type: widget
+        slice: false
+        refs: [USER_FLOW 3.2, G1.offline]
+
+  S3:
+    name: 수업방 만들기
+    owner: 이은재
+    mode: 교수
+    states:
+      - id: S3.name_empty
+        kind: default
+        when: 화면에 처음 들어옴
+        user_sees: 큰 글자 입력칸(hero) 포커스, [수업방 만들기] 비활성
+        system: 키보드 열림
+        test: required
+        test_type: widget
+        slice: true
+        refs: [PRD F2, IA S3 ①, DESIGN 7.3 hero]
+      - id: S3.name_typing
+        kind: 입력 중
+        when: 공백이 아닌 글자를 입력
+        user_sees: "[수업방 만들기] 활성. 최대 30자, 넘으면 더 입력되지 않고 '30자까지 쓸 수 있어요'"
+        system: 앞뒤 공백 제거 후 판단
+        test: required
+        test_type: unit
+        slice: true
+        decision: P1
+        refs: [PRD F2]
+      - id: S3.name_error
+        kind: error
+        when: 공백만 입력한 채로 제출 시도
+        user_sees: "밑줄 빨강 + '수업 이름을 입력해 주세요'"
+        system: 요청하지 않음
+        test: required
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.3, USER_FLOW 3.5]
+      - id: S3.creating
+        kind: loading
+        when: "[수업방 만들기]를 누름"
+        user_sees: 버튼 점 3개 로딩, 입력칸 잠김
+        system: "겹치지 않는 6자리 코드 생성 → 수업 문서 생성(상태 live, 현재 슬라이드 1, 만든 사람 익명 ID). 코드가 이미 쓰이는 중이면 새 코드로 최대 5번 다시 시도(사용자에게 안 보임)"
+        test: required
+        test_type: unit
+        slice: true
+        refs: [IA S3, USER_FLOW 3.5]
+      - id: S3.create_error
+        kind: error
+        when: 연결 오류이거나 코드 재시도 5번이 모두 실패
+        user_sees: "'수업방을 만들지 못했어요. 다시 시도해 주세요'. 입력한 이름은 그대로"
+        system: 아무것도 만들지 않은 상태로 되돌림
+        test: required
+        test_type: widget
+        slice: false
+        refs: [USER_FLOW 3.5]
+      - id: S3.code_ready
+        kind: success
+        when: 수업방이 만들어짐 (화면 ② 단계)
+        user_sees: "수업 이름, 6자리 코드(display·고정폭), [복사], '학생들에게 이 코드를 보여 주세요', [수업 시작]"
+        system: 수업이 이미 live라서 이 화면을 떠나도 S4 목록에 남음
+        test: required
+        test_type: widget
+        slice: true
+        refs: [IA S3 ②]
+      - id: S3.copied
+        kind: 화면 고유
+        when: "[복사]를 누름"
+        user_sees: "토스트 '코드를 복사했어요' 2.5초"
+        system: 클립보드에 코드 복사
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.10 토스트]
+
+  S4:
+    name: 내 수업 목록
+    owner: 최윤수
+    mode: 공통
+    states:
+      - id: S4.loading
+        kind: loading
+        when: 목록을 불러옴 (0.3초 넘을 때만)
+        user_sees: 목록 줄 모양 스켈레톤 3줄
+        system: 내가 참여·개설한 수업 조회
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.12]
+      - id: S4.success
+        kind: success
+        when: 수업이 1개 이상
+        user_sees: "최근 순 목록. 줄마다 수업 이름, 날짜, 배지 '학생'/'교수', '진행 중'/'종료'"
+        system: 줄을 누르면 역할·상태별로 이동(D4)
+        test: required
+        test_type: unit
+        slice: false
+        refs: [IA S4, IA D4, USER_FLOW 3.4]
+      - id: S4.empty
+        kind: empty
+        when: 수업이 하나도 없음
+        user_sees: "'아직 수업이 없어요' / '코드로 참여하거나 수업방을 만들어 보세요'"
+        system: 뒤로 가면 S1
+        test: required
+        test_type: widget
+        slice: false
+        refs: [USER_FLOW 3.4]
+      - id: S4.error
+        kind: error
+        when: 불러오기 실패
+        user_sees: "'목록을 불러오지 못했어요' + [다시 시도]"
+        system: "[다시 시도]로 재조회"
+        test: required
+        test_type: widget
+        slice: false
+        refs: [common_states.error]
+      - id: S4.offline
+        kind: offline
+        when: 인터넷 없음
+        user_sees: G1 띠 + 마지막으로 받은 목록(있으면). 없으면 S4.error와 같은 안내
+        system: 기기에 저장된 값 사용
+        test: manual
+        test_type: manual
+        slice: false
+        refs: [G1.offline]
+
+  S5:
+    name: 수업 중 화면
+    owner: 최윤수
+    mode: 학생
+    states:
+      - id: S5.loading
+        kind: loading
+        when: 입장 직후 수업 정보를 받는 중 (0.3초 넘을 때만)
+        user_sees: 위쪽 수업명·슬라이드 자리 스켈레톤, 놓쳤어요 버튼은 흐리게(누를 수 없음)
+        system: 수업 문서·인원 실시간 구독 시작
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.12]
+      - id: S5.ready
+        kind: default
+        when: 수업 정보를 받음, 아직 누르지 않았거나 쿨다운이 끝남
+        user_sees: "위 '수업명 · 슬라이드 12', 가운데 [놓쳤어요](지름 220), 아래 '지금 N명이 함께 놓쳤어요'(N이 2 이상일 때). 아래 탭 '수업 중 / 내 기록 / 질문'"
+        system: 현재 1분 구간의 놓친 학생 수를 실시간으로 받음
+        test: required
+        test_type: widget
+        slice: true
+        decision: P5
+        refs: [PRD F4, IA S5, IA D1, DESIGN 7.2]
+      - id: S5.recorded
+        kind: success
+        when: "[놓쳤어요]를 누름"
+        user_sees: "버튼이 0.92배로 눌렸다 돌아옴 + 햅틱 한 번 → 버튼 아래 '✓ 기록됨'. 내가 혼자면 '기록해 뒀어요. 내 기록에서 다시 볼 수 있어요', 2명 이상이면 '지금 N명이 함께 놓쳤어요'"
+        system: 시각·현재 슬라이드·익명 ID로 놓친 기록 저장. 같은 1분 구간에 이미 집계된 학생이면 집계는 늘리지 않음(R1)
+        test: required
+        test_type: unit
+        slice: true
+        decision: P5
+        refs: [PRD R1, PRD R2, DESIGN 7.2]
+      - id: S5.cooldown
+        kind: 화면 고유
+        when: 누른 뒤 30초 동안
+        user_sees: "버튼이 옅은 주황(primary-weak)으로 흐려지고 둘레 링이 줄어듦, '✓ 기록됨 · 28초'. 눌러도 반응 없음. 스크린리더 '기록됨, 28초 후 다시 누를 수 있어요'"
+        system: 30초 타이머(이름 있는 상수). 끝나면 S5.ready
+        test: required
+        test_type: unit
+        slice: true
+        refs: [PRD R1, DESIGN 7.2]
+      - id: S5.same_minute_retap
+        kind: 화면 고유
+        when: 쿨다운이 끝났는데 아직 같은 1분 구간에서 다시 누름
+        user_sees: S5.recorded와 같음
+        system: "PRD Q5 결정 — 1분 구간은 고정 분(예 09:23:00~59). 개인 기록은 남기고 집계는 늘리지 않음"
+        test: required
+        test_type: unit
+        slice: false
+        refs: [PRD Q5]
+      - id: S5.offline_queued
+        kind: offline
+        when: 인터넷 없이 [놓쳤어요]를 누름
+        user_sees: "S5.cooldown과 같고, 아래 문구만 '연결되면 보낼게요'. 인원 숫자는 마지막 값 + G1 띠"
+        system: 기록을 기기에 대기, 다시 연결되면 원래 누른 시각으로 전송
+        test: manual
+        test_type: manual
+        slice: false
+        refs: [PRD N5, USER_FLOW 3.3]
+      - id: S5.slide_changed
+        kind: 화면 고유
+        when: 교수님이 슬라이드를 넘김
+        user_sees: 위쪽 슬라이드 번호가 바뀜 (동작 줄이기면 즉시)
+        system: 실시간 구독으로 받음
+        test: required
+        test_type: widget
+        slice: false
+        refs: [PRD R3]
+      - id: S5.class_ended
+        kind: 화면 고유
+        when: 교수님이 수업을 종료함
+        user_sees: "버튼 자리에 '수업이 끝났어요' + [내 기록 보기]. 아래 탭에서 '수업 중'이 사라짐"
+        system: 더는 기록을 받지 않음. 대기 중인 기록은 계속 전송
+        test: required
+        test_type: widget
+        slice: false
+        refs: [IA D2, USER_FLOW 3.3]
+      - id: S5.leave_confirm
+        kind: 화면 고유
+        when: 뒤로 가기를 누름
+        user_sees: "바텀시트 '수업에서 나갈까요? 기록은 그대로 남아요' [계속 있기](weak) / [나가기](fill)"
+        system: 나가면 S1, 내 수업 목록에서 다시 들어올 수 있음
+        test: required
+        test_type: widget
+        slice: false
+        refs: [USER_FLOW 4장]
+      - id: S5.error
+        kind: error
+        when: 실시간 구독이 실패
+        user_sees: "'실시간 정보를 불러오지 못했어요' + [다시 시도]. 버튼은 계속 누를 수 있음(기록은 대기 후 전송)"
+        system: 구독 재시작
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [common_states.error]
+
+  S6:
+    name: 놓친 순간 목록
+    owner: 최윤수
+    mode: 학생
+    states:
+      - id: S6.loading
+        kind: loading
+        when: 내 기록을 불러옴 (0.3초 넘을 때만)
+        user_sees: 목록 모양 스켈레톤
+        system: 이 수업의 내 놓친 기록 조회
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.12]
+      - id: S6.success
+        kind: success
+        when: 기록이 1개 이상
+        user_sees: "'내가 놓친 순간', 시각 순(수업 흐름 순서) 목록. 항목마다 '슬라이드 12 · 09:23 · 메모 있음/메모 추가', 하단 [질문 남기기]"
+        system: 대기 중(아직 안 보낸) 기록은 '보내는 중' 배지
+        test: required
+        test_type: widget
+        slice: false
+        decision: P3
+        refs: [PRD F6, IA S6, PRD Q18②]
+      - id: S6.empty
+        kind: empty
+        when: 기록이 없음
+        user_sees: "'아직 놓친 순간이 없어요' / '수업 중에 놓치면 버튼을 눌러 보세요'. [질문 남기기]는 그대로"
+        system: —
+        test: required
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.12]
+      - id: S6.memo_editing
+        kind: 화면 고유
+        when: 항목을 눌러 메모 바텀시트를 엶
+        user_sees: "제목 '슬라이드 12 · 09:23', 메모 입력(line), 슬라이드 번호 고치기, [저장](large)"
+        system: "슬라이드 번호는 1~999 숫자만"
+        test: required
+        test_type: unit
+        slice: false
+        refs: [PRD R3, IA S6, DESIGN 7.10]
+      - id: S6.memo_saved
+        kind: success
+        when: 저장 성공 (오프라인이면 기기에 대기)
+        user_sees: "바텀시트가 닫히고 토스트 '메모를 저장했어요' (오프라인이면 '연결되면 저장돼요')"
+        system: 메모 저장 — 누가 읽을 수 있는지는 PRD Q6
+        test: required
+        test_type: widget
+        slice: false
+        refs: [PRD Q6, DESIGN 7.10]
+      - id: S6.memo_error
+        kind: error
+        when: 저장 실패
+        user_sees: "바텀시트에 '저장하지 못했어요. 다시 시도해 주세요'. 쓴 내용은 그대로"
+        system: —
+        test: required
+        test_type: widget
+        slice: false
+        refs: [common_states.error]
+      - id: S6.error
+        kind: error
+        when: 목록 불러오기 실패
+        user_sees: "'기록을 불러오지 못했어요' + [다시 시도]"
+        system: 재조회
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [common_states.error]
+
+  S7:
+    name: 질문 게시판
+    owner: 최윤수
+    mode: 학생
+    states:
+      - id: S7.loading
+        kind: loading
+        when: 질문을 불러옴 (0.3초 넘을 때만)
+        user_sees: 카드 모양 스켈레톤
+        system: 이 수업의 질문 실시간 구독
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.12]
+      - id: S7.success
+        kind: success
+        when: 질문이 1개 이상
+        user_sees: "최신 순 질문 카드. 카드마다 내용, 작성 시각, 공감 칩(숫자 고정폭, 내가 공감했으면 채워짐). 하단 [질문 쓰기]"
+        system: 새 질문·공감 수가 실시간으로 바뀜
+        test: required
+        test_type: widget
+        slice: false
+        refs: [PRD F7, IA S7]
+      - id: S7.empty
+        kind: empty
+        when: 질문이 없음
+        user_sees: "'아직 질문이 없어요' / '궁금한 점을 익명으로 남겨 보세요'"
+        system: —
+        test: required
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.12]
+      - id: S7.writing
+        kind: 화면 고유
+        when: "[질문 쓰기](또는 S6 [질문 남기기])로 바텀시트를 엶"
+        user_sees: "제목 '질문 남기기', 입력칸, '익명으로 올라가요', 글자 수 'n/200', [질문 남기기](비어 있으면 비활성)"
+        system: 앞뒤 공백 제거, 최대 200자
+        test: required
+        test_type: unit
+        slice: false
+        decision: P2
+        refs: [IA D5, DESIGN 9장]
+      - id: S7.posted
+        kind: success
+        when: 질문 저장 성공
+        user_sees: "바텀시트가 닫히고 내 질문이 맨 위에, 토스트 '질문을 남겼어요'"
+        system: 질문 저장(공감 0)
+        test: required
+        test_type: widget
+        slice: false
+        refs: [PRD F7, PRD R2]
+      - id: S7.post_error
+        kind: error
+        when: 저장 실패
+        user_sees: "바텀시트에 '질문을 올리지 못했어요. 다시 시도해 주세요'. 쓴 내용 그대로"
+        system: —
+        test: required
+        test_type: widget
+        slice: false
+        refs: [common_states.error]
+      - id: S7.liked
+        kind: 화면 고유
+        when: 공감 칩을 누름 / 다시 누름
+        user_sees: 칩이 채워지며 숫자 +1 / 비워지며 -1 (바로 반영)
+        system: 한 학생은 한 질문에 공감 1번. 실패하면 원래대로 되돌리고 토스트 '공감을 반영하지 못했어요'
+        test: required
+        test_type: unit
+        slice: false
+        refs: [PRD F7]
+      - id: S7.class_ended
+        kind: 화면 고유
+        when: 수업이 종료됨
+        user_sees: "질문 읽기·공감은 그대로. [질문 쓰기] 대신 '수업이 끝나 새 질문은 남길 수 없어요'"
+        system: 새 질문 저장을 막음
+        test: required
+        test_type: widget
+        slice: false
+        refs: [IA 2장 수업 상태별 화면]
+
+  S8:
+    name: 실시간 대시보드
+    owner: 최윤수
+    mode: 교수
+    states:
+      - id: S8.loading
+        kind: loading
+        when: 대시보드 데이터를 받는 중 (0.3초 넘을 때만)
+        user_sees: 그래프 카드 모양 스켈레톤
+        system: 놓친 기록·참여 인원·질문 수 실시간 구독
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.12]
+      - id: S8.empty
+        kind: empty
+        when: 아직 놓친 기록이 없음
+        user_sees: "수업 코드(크게), 현재 슬라이드, 빈 그래프 자리에 '아직 놓친 학생이 없어요'. 하단 [이전 슬라이드] / [다음 슬라이드]"
+        system: —
+        test: required
+        test_type: widget
+        slice: true
+        refs: [IA S8, IA D3]
+      - id: S8.live
+        kind: success
+        when: 기록이 1개 이상
+        user_sees: "1분 단위 막대그래프(평소 회색, 기준 이상 주황 + 숫자), 결론 한 줄 '지금 슬라이드 12에서 가장 많이 놓쳤어요', 참여 인원, 수업 코드"
+        system: "1분 구간(고정 분)별 놓친 학생 수 집계(누른 횟수 아님). 주황 막대 기준은 P6 — '3명'과 '참여 인원의 30%' 중 큰 값 이상"
+        test: required
+        test_type: unit
+        slice: true
+        decision: P6
+        refs: [PRD F5, PRD R1, DESIGN 7.11, PRD Q10]
+      - id: S8.slide_changed
+        kind: 화면 고유
+        when: "[다음 슬라이드]/[이전 슬라이드]를 누름"
+        user_sees: 슬라이드 번호가 바로 바뀜. 슬라이드 1에서는 [이전 슬라이드] 비활성
+        system: 현재 슬라이드 저장 → 학생 앱에 실시간 반영
+        test: required
+        test_type: unit
+        slice: false
+        refs: [PRD R3]
+      - id: S8.spike_banner
+        kind: 화면 고유
+        when: 1분 구간 놓친 학생 수가 기준 이상 (추가 기능 X1)
+        user_sees: "화면 위 배너 '슬라이드 12에서 7명이 놓쳤어요' + 닫기. 소리·진동 없음, 10초 뒤 접힘"
+        system: 같은 구간에서는 한 번만 띄움
+        test: recommended
+        test_type: widget
+        slice: false
+        decision: P6
+        refs: [PRD R4, PRD X1, DESIGN 7.10]
+      - id: S8.disconnected
+        kind: offline
+        when: 인터넷이 끊김
+        user_sees: "G1 띠 + 그래프 위 '마지막 업데이트 09:24'. 슬라이드 버튼은 비활성"
+        system: 연결되면 자동 갱신, 버튼 다시 활성
+        test: manual
+        test_type: manual
+        slice: false
+        decision: P4
+        refs: [USER_FLOW 3.6, G1.offline]
+      - id: S8.end_confirm
+        kind: 화면 고유
+        when: "[수업 종료]를 누름"
+        user_sees: "바텀시트 '수업을 종료할까요? 학생들은 더 기록할 수 없어요' [취소](weak) / [종료하기](fill)"
+        system: 취소하면 그대로
+        test: required
+        test_type: widget
+        slice: false
+        refs: [IA D2]
+      - id: S8.ending
+        kind: loading
+        when: "[종료하기]를 누름"
+        user_sees: 버튼 점 3개 로딩 → S9로 이동
+        system: 수업 상태를 ended로 저장 → 화면 교체
+        test: required
+        test_type: integration
+        slice: false
+        refs: [IA D2, USER_FLOW 4장]
+      - id: S8.end_error
+        kind: error
+        when: 종료 저장 실패
+        user_sees: "'수업을 종료하지 못했어요. 다시 시도해 주세요'. 수업은 계속 진행 중"
+        system: —
+        test: required
+        test_type: widget
+        slice: false
+        refs: [common_states.error]
+      - id: S8.leave_confirm
+        kind: 화면 고유
+        when: 뒤로 가기를 누름
+        user_sees: "바텀시트 '대시보드에서 나갈까요? 수업은 종료되지 않아요' [계속 있기] / [나가기]"
+        system: 나가도 수업은 live
+        test: required
+        test_type: widget
+        slice: false
+        refs: [USER_FLOW 4장]
+
+  S9:
+    name: 요약 리포트
+    owner: 최윤수
+    mode: 교수
+    states:
+      - id: S9.loading
+        kind: loading
+        when: 리포트 계산 중 (0.3초 넘을 때만)
+        user_sees: 결론 카드·목록 모양 스켈레톤
+        system: 이 수업의 놓친 기록·질문 전체 조회 후 집계
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [DESIGN 7.12]
+      - id: S9.success
+        kind: success
+        when: 기록이 기준 이상
+        user_sees: "진한 결론 카드 '가장 많이 놓친 구간 · 슬라이드 12 · 7명', 많이 놓친 3구간 목록(시각·슬라이드·인원), 공감 많은 질문 목록, 전체 놓친 학생 수·질문 수"
+        system: "P9 — 1분 구간별 놓친 학생 수 상위 3개(같으면 이른 시각 먼저), 구간의 슬라이드 번호는 그 구간 기록에서 가장 많이 나온 번호"
+        test: required
+        test_type: unit
+        slice: false
+        decision: P9
+        refs: [PRD F8, IA S9, DESIGN 7.9]
+      - id: S9.too_few
+        kind: empty
+        when: 놓친 기록이 기준 미만
+        user_sees: "'아직 기록이 적어요' / '학생들이 더 기록하면 많이 놓친 구간을 보여 드릴게요'. 있는 기록은 아래에 그대로"
+        system: —
+        test: required
+        test_type: widget
+        slice: false
+        decision: P8
+        refs: [PRD F8, 인수인계서 7.2]
+      - id: S9.no_questions
+        kind: empty
+        when: 질문이 없음
+        user_sees: 질문 영역만 '남겨진 질문이 없어요'
+        system: —
+        test: required
+        test_type: widget
+        slice: false
+        refs: [PRD F8]
+      - id: S9.in_progress
+        kind: 화면 고유
+        when: 수업 진행 중에 [리포트 보기]로 들어옴
+        user_sees: "맨 위 '수업 진행 중 · 지금까지의 내용이에요', 숫자는 실시간으로 바뀜"
+        system: 실시간 구독
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [IA 2장, USER_FLOW 4장]
+      - id: S9.error
+        kind: error
+        when: 불러오기 실패
+        user_sees: "'리포트를 불러오지 못했어요' + [다시 시도]"
+        system: 재조회
+        test: required
+        test_type: widget
+        slice: false
+        refs: [common_states.error]
+
+# ─────────────────────────────────────────────
+# 4. 바텀시트 (화면이 아님 — 상태는 위 화면에 들어 있음)
+# ─────────────────────────────────────────────
+bottom_sheets:
+  memo: S6.memo_editing / S6.memo_saved / S6.memo_error
+  question: S7.writing / S7.posted / S7.post_error
+  end_class: S8.end_confirm / S8.ending / S8.end_error
+  leave_class: S5.leave_confirm / S8.leave_confirm
+
+# ─────────────────────────────────────────────
+# 5. 단계 2에서 정한 것 — 2026-11-11 사용자가 모두 제안대로 확정 (PRD Q5·Q10·Q21)
+#    단계 5에서 DECISIONS.md를 만들 때 이유와 함께 옮긴다
+# ─────────────────────────────────────────────
+decisions:
+  - id: P1
+    topic: 수업 이름 최대 길이
+    decision: 30자
+    reason: 대시보드·목록 한 줄에 들어가는 길이. 짧은 과목명이면 충분
+    affects: [S3.name_typing]
+  - id: P2
+    topic: 질문 최대 길이
+    decision: 200자, 글자 수 표시
+    reason: 수업 중 짧게 쓰는 질문. 카드가 너무 길어지지 않게
+    affects: [S7.writing]
+  - id: P3
+    topic: 놓친 순간 목록 정렬
+    decision: 시각 순(오래된 것 먼저)
+    reason: 복습할 때 수업 흐름대로 읽음
+    affects: [S6.success]
+  - id: P4
+    topic: 교수님 연결이 끊겼을 때 슬라이드 버튼
+    decision: 비활성
+    reason: 눌러도 학생에게 전달되지 않아 번호가 어긋남
+    affects: [S8.disconnected]
+  - id: P5
+    topic: 인원 문구
+    decision: "누르기 전 숫자 없음 / 나 혼자면 '기록해 뒀어요. 내 기록에서 다시 볼 수 있어요' / 2명 이상이면 '지금 N명이 함께 놓쳤어요'"
+    reason: "'지금 1명이 함께 놓쳤어요'는 어색하고, 혼자여도 복습 북마크로 쓸모가 있다는 R2를 보여 줌"
+    affects: [S5.ready, S5.recorded]
+  - id: P6
+    topic: 급증 기준 (PRD Q10)
+    decision: "1분 구간 놓친 학생 수가 '3명'과 '참여 인원의 30%' 중 큰 값 이상"
+    reason: 시연은 학생 폰 3대라 절대 숫자 7명이면 한 번도 안 뜸. 비율을 같이 써야 큰 강의에서도 맞음
+    affects: [S8.live, S8.spike_banner]
+  - id: P7
+    topic: 종료된 수업 코드 안내 문구
+    decision: "'이미 끝난 수업이에요. 교수님께 새 코드를 받아 주세요'"
+    reason: 결과와 다음 행동을 같이 씀 (DESIGN 9장)
+    affects: [S2.ended]
+  - id: P8
+    topic: 리포트 '기록이 적음' 기준
+    decision: 놓친 기록이 3건 미만
+    reason: 3구간을 고를 수 없는 양
+    affects: [S9.too_few]
+  - id: P9
+    topic: 많이 놓친 3구간 고르는 방법
+    decision: "1분 구간별 놓친 학생 수 상위 3개(같으면 이른 시각 먼저). 구간의 슬라이드 번호는 그 구간 기록에서 가장 많이 나온 번호"
+    reason: 그래프 막대와 같은 기준이라 교수님이 그래프와 리포트를 맞춰 볼 수 있음
+    affects: [S9.success]
+  - id: Q5
+    topic: "같은 1분 안 재탭 집계 (PRD Q5)"
+    decision: "고정 분 구간 · 개인 기록은 남기고 집계는 늘리지 않음 (PRD 제안 그대로)"
+    reason: 그래프 막대와 같은 구간. 개인 복습(R2)과 연타 방지(R1)를 둘 다 지킴
+    affects: [S5.recorded, S5.same_minute_retap, S8.live]
