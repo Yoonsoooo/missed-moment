@@ -4,6 +4,7 @@ updated: 2026-11-11
 name: 놓친순간-design-system
 description: "수업 중 손 하나로 쓰는 앱. Apple처럼 화면을 비우고, 토스(TDS Mobile)처럼 한 화면에 한 가지 일만 시키고 버튼·입력 규격을 따르며, Figma처럼 모드마다 파스텔 컬러 블록으로 분위기를 바꾼다. 행동 색은 주황 하나뿐이고, 그림자는 ‘놓쳤어요’ 버튼 한 곳에만 쓴다."
 platform: Flutter (Android · iOS), 세로 모드, 라이트 테마
+figma_copy: https://www.figma.com/design/bx9I4xCbdZSC3j4fYjndMQ   # 보기용 사본(변수·스타일·컴포넌트 5개). 다르면 이 문서와 lib/theme가 맞음 — PRD Q20
 references:
   apple: references/DESIGN-apple.md (절제, 단일 강조색, 그림자 1개)
   figma: references/DESIGN-figma.md (컬러 블록, eyebrow 라벨)
@@ -458,6 +459,8 @@ class _PressableState extends State<Pressable> {
 - **단계 3에서 정한 것(v1.3, 2026-11-11):** 10.1 대비 보정 C1~C6, 하단 탭 바 모양 E1(7.13), 대시보드 보조 행동 배치 E2(7.15).
 - **제안서 목업과 다른 점 확정(PRD Q18, 2026-11-11):** 익명 안내는 목업의 “이름 없이 참여해요” 대신 **“이름은 저장되지 않아요”**(7.4). S6 목록은 목업의 카드 대신 **ListRow**(7.6). [입장하기]는 주황 fill.
 - **단계 3 완료(2026-11-11):** Q23 글꼴 — Pretendard v1.3.9 고정 굵기 3개 + 라이선스 문서를 넣고 등록함.
+- **Figma 디자인 시스템 사본(2026-11-11, PRD Q20 ②):** 이 문서와 `lib/theme` 값을 Figma 변수·스타일로 옮기고 컴포넌트 5개(Button, TextField, CodeInput, MissButton, Badge)를 만듦. Figma에는 Pretendard가 없어 임시로 Noto Sans KR(600→Medium)을 씀.
+- **아직 정할 것(위젯 구현 때):** 버튼 medium(15)·small(13)과 배지(13·600) 글자의 **줄 높이·자간**은 이 문서에 없어서 Figma에는 임시로 줄 높이 1.5배, 자간 body2·caption 값(-0.1 / 0)을 넣었음. `AppButton`·`Badge`를 만들 때 정하고 Figma를 맞춘다.
 
 ## 14. 변경 기록
 
@@ -469,3 +472,4 @@ class _PressableState extends State<Pressable> {
 | 2026-11-11 | 1.3 | PRD Q18 확정 기록: 익명 안내 “이름은 저장되지 않아요”, S6 ListRow (본문 7.4·7.6·8장은 원래 이 내용이라 바뀐 규칙 없음) |
 | 2026-11-11 | 1.4 | 글꼴(PRD Q23): Pretendard Variable 1파일 → Pretendard v1.3.9 고정 굵기 3파일(400·600·700)로 변경하고 앱에 등록. 라이선스 문서 동봉 |
 | 2026-11-11 | 1.4 | 10.1 머리말의 “테스트는 skip으로 표시”가 보정 이후 사실과 달라 고침. 결정의 이유는 `DECISIONS.md` 1·5장 |
+| 2026-11-11 | 1.4 | 머리말에 Figma 디자인 시스템 사본 링크(`figma_copy`), 13장에 Figma 사본 기록과 버튼·배지 글자 줄 높이·자간 미정 사항 추가 |
