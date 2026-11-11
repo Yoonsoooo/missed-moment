@@ -220,7 +220,7 @@
 | 실시간 데이터 | `cloud_firestore` | 실시간 리스너로 그래프·인원 갱신 |
 | 상태 관리 | `setState` + `provider` | 화면 안 상태는 setState, 화면 간 공유 상태는 provider |
 | 그래프 | `fl_chart` | `DESIGN.md` 7.11 |
-| 폰트 | Pretendard Variable (OFL) | 앱에 포함, 400·600·700만 사용 |
+| 폰트 | Pretendard v1.3.9 고정 굵기 3파일 (OFL) | 앱에 포함, 400·600·700만 사용 (Q23) |
 
 ### 7.1 Firestore 데이터 구조 (초안 — 단계 8 `ARCHITECTURE.md`에서 확정)
 
@@ -320,7 +320,7 @@ classes/{classId}/questions/{questionId}
 
 ## 12. 미결 사항
 
-결정되면 이 표에서 지우지 말고 ‘결정’ 칸을 채운 뒤 `DECISIONS.md`(단계 5에서 생성)에 이유를 남긴다.
+결정되면 이 표에서 지우지 말고 ‘결정’ 칸을 채운 뒤 `DECISIONS.md`에 이유를 남긴다.
 
 | ID | 질문 | 제안 / 메모 | 누가 정함 | 결정 |
 |---|---|---|---|---|
@@ -361,3 +361,4 @@ classes/{classId}/questions/{questionId}
 | 2026-11-11 | 0.2 | Q22 사용자 확정 |
 | 2026-11-11 | 0.2 | Q18 ①② 사용자 확정 |
 | 2026-11-11 | 0.2 | Q23 결정(글꼴 고정 굵기 3개) — 단계 3 완료 |
+| 2026-11-11 | 0.2 | 단계 5: `DECISIONS.md` 생성. 7장 폰트 줄을 Q23 결정(고정 굵기 3파일)에 맞춤 |

@@ -338,7 +338,7 @@ TDS 텍스트 필드의 변형과 상태를 따릅니다.
 
 ### 10.1 대비 실측과 보정 (v1.3, 2026-11-11 사용자 확정·적용)
 
-WCAG 2.1 공식으로 실제 조합을 재 봤어요(`test/theme/app_colors_test.dart`). 통과 16개, 미달 아래 6가지(테스트는 skip으로 표시). 보정안은 TDS 스케일 값만 씁니다.
+WCAG 2.1 공식으로 실제 조합을 재 봤어요(`test/theme/app_colors_test.dart`). 처음 측정 때 통과 16개, 미달 아래 6가지였고, 보정 후에는 대비 테스트 28쌍이 skip 없이 모두 통과해요. 보정안은 TDS 스케일 값만 씁니다.
 
 | # | 조합 | 지금 | 보정안 | 보정 후 |
 |---|---|---|---|---|
@@ -468,3 +468,4 @@ class _PressableState extends State<Pressable> {
 | 2026-11-11 | 1.3 | 사용자 확정: 대비 보정 C1~C6 적용(primary-text #A63F14, danger red700, success green900, chart-base grey500, 새 토큰 input-border grey600, 글자에 ink-tertiary 금지), E1 하단 탭 바·E2 대시보드 배치 확정. `lib/theme`·`test/theme`에 반영, 대비 테스트 전부 통과 |
 | 2026-11-11 | 1.3 | PRD Q18 확정 기록: 익명 안내 “이름은 저장되지 않아요”, S6 ListRow (본문 7.4·7.6·8장은 원래 이 내용이라 바뀐 규칙 없음) |
 | 2026-11-11 | 1.4 | 글꼴(PRD Q23): Pretendard Variable 1파일 → Pretendard v1.3.9 고정 굵기 3파일(400·600·700)로 변경하고 앱에 등록. 라이선스 문서 동봉 |
+| 2026-11-11 | 1.4 | 10.1 머리말의 “테스트는 skip으로 표시”가 보정 이후 사실과 달라 고침. 결정의 이유는 `DECISIONS.md` 1·5장 |

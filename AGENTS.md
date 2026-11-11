@@ -25,7 +25,7 @@
 | 4 | `docs/USER_FLOW.md` | 어떻게 이동하는가 | 있음 (v0.2) |
 | 5 | `docs/SCREEN_STATES.yaml` | 화면마다 어떤 상태가 있는가 | 있음 (v0.2, P1~P9 확정) |
 | 6 | `docs/DESIGN.md` | 어떻게 보여야 하는가 (디자인 시스템) | 있음 (v1.4, 대비 보정·Q18·글꼴 확정) |
-| 7 | `docs/DECISIONS.md` | 무엇을 왜 골랐는가 | 단계 5 |
+| 7 | `docs/DECISIONS.md` | 무엇을 왜 골랐는가 | 있음 (v0.1, 단계 0~3 결정 모음) |
 | 8 | `docs/ARCHITECTURE.md` | 코드 구조·데이터·통신·예외 | 단계 8 |
 | — | `docs/references/` | 근거 자료 (**기획제안서.pdf — PRD의 기준**, Apple·Figma·토스 디자인 분석, 워크플로 가이드, 인수인계 원문) | 참고용 |
 
@@ -102,8 +102,8 @@
 | 1 | 초기 IA + 핵심 User Flow | `docs/IA.md`, `docs/USER_FLOW.md` | 완료 (2026-11-11) — D1~D5 사용자 확정 |
 | 2 | State Model | `docs/SCREEN_STATES.yaml` | 완료 (2026-11-11) — 상태 70개, P1~P9·Q5 사용자 확정 |
 | 3 | Design Foundation | `docs/DESIGN.md` 보정, `lib/theme/*` | 완료 (2026-11-11) — `lib/theme` 6개 파일·`test/theme` 작성(사용자 허락으로 AI 작성, **은재 검토 필요**), DESIGN v1.4(대비 보정·Q18·글꼴), Pretendard 고정 굵기 3개 등록, 테스트 53개 통과 |
-| 4 | Design Exploration (선택) | 시안 비교 메모 (가설 3~4안, 무엇을 최적화했고 trade-off는 무엇인지) | 대기 |
-| 5 | Design Synthesis | `docs/DECISIONS.md` | 대기 |
+| 4 | Design Exploration (선택) | 시안 비교 메모 (가설 3~4안, 무엇을 최적화했고 trade-off는 무엇인지) | 건너뜀 (2026-11-11) — 정본과 확정 결정이 이미 방향을 정해 단계 5로 바로 진행 |
+| 5 | Design Synthesis | `docs/DECISIONS.md` | 완료 (2026-11-11) — V1~V6·D1~D5·N1~N2·Q5·P1~P9·C1~C6·E1~E2·Q18·Q23·Q3·Q4·Q8·Q9·Q20을 이유·대안과 함께 모음. ‘버린 대안’ 일부는 AI 정리라 **팀 확인 필요** |
 | 6 | Figma 정본화 (선택) | Figma 링크 | 일부 진행 — IA·User Flow [FigJam 보드](https://www.figma.com/board/bGgU3B4rgISbH5QnR0ESZ9) 완료(2026-11-11). 디자인 시스템·화면은 단계 2·3 이후(PRD Q20). 정본은 `docs/`, Figma는 사람이 보는 사본 — `IA.md`·`USER_FLOW.md`를 고치면 보드도 다시 맞춘다 |
 | 7 | Vertical Slice | 학생이 코드로 입장 → ‘놓쳤어요’ 탭 → 교수 대시보드 그래프에 실시간 반영 | 대기 |
 | 8 | Architecture Validation | `docs/ARCHITECTURE.md` | 대기 |
