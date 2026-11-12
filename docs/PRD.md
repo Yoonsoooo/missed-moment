@@ -222,20 +222,28 @@
 | 그래프 | `fl_chart` | `DESIGN.md` 7.11 |
 | 폰트 | Pretendard v1.3.9 고정 굵기 3파일 (OFL) | 앱에 포함, 400·600·700만 사용 (Q23) |
 
-### 7.1 Firestore 데이터 구조 (초안 — 단계 8 `ARCHITECTURE.md`에서 확정)
+### 7.1 Firestore 데이터 구조 (단계 7에서 구현 — 최종 확정은 단계 8 `ARCHITECTURE.md`)
+
+Firebase 프로젝트 `missed-moment-ys1112`, Firestore 위치 `asia-northeast3`(서울), 보안 규칙은 저장소 루트 `firestore.rules`(2026-11-12).
 
 ```text
 classes/{classId}
-  title          수업 이름
-  code           6자리 수업 코드
+  title          수업 이름(1~30자)
+  code           6자리 숫자 코드
+  ownerId        만든 교수님의 익명 ID
   currentSlide   현재 슬라이드 번호
-  (추가 검토) ownerId, status(진행 중/종료), createdAt   → Q13
+  status         'live' | 'ended' (Q13)
+  createdAt      만든 시각(서버 시각)
+
+classes/{classId}/participants/{uid}   ← 참여 인원(P6 급증 기준). 문서 ID = 익명 ID
+  joinedAt       참여 시각
 
 classes/{classId}/misses/{missId}
-  createdAt      시각
-  slide          슬라이드 번호
-  memo           메모            → 공개 범위 미정(Q6)
   studentId      익명 학생 ID
+  slide          슬라이드 번호
+  createdAt      누른 시각(기기 시각)
+  minute         고정 1분 구간 시작(Q5 — 같은 구간 재탭 확인용)
+  memo           (단계 9) 공개 범위 미정(Q6) — 아직 저장하지 않음
 
 classes/{classId}/questions/{questionId}
   text           내용
@@ -301,7 +309,7 @@ classes/{classId}/questions/{questionId}
 | 디자인 | `DESIGN.md`와 실제 UI가 일치. 화면 코드에 하드코딩된 색·글자 크기 없음(검색으로 확인) |
 | IA | 9개 화면이 모두 존재 |
 | 상태 | loading · empty · error · offline 구현 |
-| 환경 | 비밀 값이 저장소에 없음, Firestore 보안 규칙 적용(Q7 결정에 따라 문구 확정) |
+| 환경 | 서비스 계정 키 같은 비밀 값이 저장소에 없음, Firestore 보안 규칙 적용. `firebase_options.dart`는 저장소에 포함(Q7) |
 | 정적 검사 | `flutter analyze` 통과 |
 | 테스트 | `flutter test` 통과 |
 | 실기기 | 제안서 통합 테스트 기준: **학생 폰 3대 + 교수님 폰 1대** 동시 접속으로 학생 탭 → 교수 그래프 실시간 반영 확인(최소 기준: 2대) |
@@ -330,14 +338,14 @@ classes/{classId}/questions/{questionId}
 | Q4 | git 저장소를 지금 시작할지, 원격(GitHub)을 쓸지 | 제안서 슬라이드 14: “GitHub 기능별 브랜치로 작업” | 팀 | **결정(2026-11-11):** 지금 `git init`(기본 브랜치 `main`). GitHub 원격 저장소 생성·연결은 사용자 계정으로 진행 예정(미완) |
 | Q5 | R1 해석: ① ‘1분 구간’이 고정 분(09:23:00~59)인지 누른 시점부터 60초인지 ② 30초 잠금이 풀린 뒤 같은 1분 안에 다시 누르면 개인 기록에는 남기고 집계에서만 빼는지 | **제안:** ① 고정 분(그래프 막대와 일치) ② 개인 기록은 남기고 집계에서는 제외 | 팀 | **결정(2026-11-11):** 제안대로 — 고정 분 구간, 같은 구간 재탭은 개인 기록만 남고 집계 제외 (`SCREEN_STATES.yaml` S5.same_minute_retap) |
 | Q6 | 메모 공개 범위: 메모를 `misses` 문서에 두면 교수님·다른 학생이 읽을 수 있는 구조가 됨 | **제안:** 메모는 본인만 읽는 개인 공간(예: `users/{uid}/notes`)에 분리하거나 보안 규칙으로 본인만 읽게 함 | 팀 | 미정 |
-| Q7 | “Firebase 키 하드코딩 금지” 문구: flutterfire가 만드는 `firebase_options.dart`의 클라이언트 키는 비밀이 아니고 보통 저장소에 포함함 | **제안:** DoD를 “보안 규칙 적용 + 서비스 계정 키 등 비밀 값은 저장소에 없음”으로 바꿈. 저장소를 공개할 경우에만 `firebase_options.dart` 제외 검토 | 팀 | 미정 |
+| Q7 | “Firebase 키 하드코딩 금지” 문구: flutterfire가 만드는 `firebase_options.dart`의 클라이언트 키는 비밀이 아니고 보통 저장소에 포함함 | **제안:** DoD를 “보안 규칙 적용 + 서비스 계정 키 등 비밀 값은 저장소에 없음”으로 바꿈. 저장소를 공개할 경우에만 `firebase_options.dart` 제외 검토 | 팀 | **결정(2026-11-12):** 제안대로 — `firebase_options.dart`는 저장소에 넣음(클라이언트 식별자일 뿐 비밀 아님). 대신 Firestore 보안 규칙 적용이 필수이고, 서비스 계정 키 같은 진짜 비밀 값은 저장소에 두지 않음(11.2 환경 줄 반영) |
 | Q8 | 익명 로그인 실패 같은 `unauthorized` 상태 | 가이드의 상태 목록에 있으므로 `SCREEN_STATES.yaml`에 추가(단계 2) | 단계 2 | **결정(2026-11-11):** `SCREEN_STATES.yaml` G2.unauthorized · S1.unauthorized로 반영 |
-| Q9 | C4 “직접 구현”을 위해 은재 담당 코드를 어떻게 만들지 | **제안:** 충분한 설명 주석 + 은재가 직접 작성·수정해 볼 부분(TODO)을 남기고, 은재가 이해했는지 확인 후 진행 | 팀 | **일부 결정(2026-11-11):** 단계 3의 `lib/theme`은 사용자 허락으로 AI가 초보용 주석을 달아 작성. 은재가 직접 작성·수정해 볼 부분(TODO)을 남길지는 미정 |
+| Q9 | C4 “직접 구현”을 위해 은재 담당 코드를 어떻게 만들지 | **제안:** 충분한 설명 주석 + 은재가 직접 작성·수정해 볼 부분(TODO)을 남기고, 은재가 이해했는지 확인 후 진행 | 팀 | **결정(2026-11-12):** 은재 담당 코드(`lib/widgets`, S1~S3)도 AI가 초보용 주석을 달아 작성하고, 은재가 직접 고쳐 볼 작은 부분을 `// TODO(은재)`로 남김. 은재가 읽고 설명할 수 있는지 확인 후 진행 |
 | Q10 | 급증 기준: 그래프 `chart-peak`·배너를 띄우는 “기준 인원” | 예: 1분에 N명 이상 또는 참여 인원의 일정 비율. 시나리오는 7명. **단계 2 제안(P6):** “3명”과 “참여 인원의 30%” 중 큰 값 이상 — 시연(학생 폰 3대)에서도 뜨게 | 팀 | **결정(2026-11-11):** P6대로 — “3명”과 “참여 인원의 30%” 중 큰 값 이상 |
 | Q11 | iOS 지원 범위: 개발 PC가 Windows라 iOS 빌드·실행이 불가능함. 통합 테스트(폰 4대)에 아이폰이 섞이면 설치가 안 됨 | Android 실기기로 테스트·시연하고 iOS는 “코드상 지원, 미검증”으로 둘지, Mac을 빌릴지. 폰이 모자라면 web 창을 학생 역할로 보탤 수 있음 | 팀 | 미정 |
-| Q12 | Firebase 프로젝트를 누구 계정으로 만들고 둘 다 접근할지 | 한 명이 만들고 다른 한 명을 구성원으로 초대 | 팀 | 미정 |
+| Q12 | Firebase 프로젝트를 누구 계정으로 만들고 둘 다 접근할지 | 한 명이 만들고 다른 한 명을 구성원으로 초대 | 팀 | **결정(2026-11-12):** 윤수 계정으로 만들고 은재를 구성원으로 초대. **완료(2026-11-12):** 프로젝트 `missed-moment-ys1112` 생성(flutterfire configure — android·ios·web 앱 등록), 익명 로그인 사용, Firestore `asia-northeast3`(서울) 생성, 보안 규칙 배포. 은재 초대는 확인 못 함 |
 | Q13 | 수업 종료: 누가 어떻게 끝내는지(교수님 [수업 종료] 버튼?), 종료된 수업 코드 재사용 여부 | 상태 “종료된 수업”이 필요하므로 S8에 [수업 종료] 추가 — 구체안은 `IA.md` 9장 D2 | 단계 1 | **결정(2026-11-11):** S8 [수업 종료] → 확인 바텀시트 → 상태 `ended` → S9. 종료된 코드로는 새로 입장 불가 (`IA.md` D2) |
-| Q14 | 함수 이름 확정 (7.2) | 1주차에 윤수가 확정 | 최윤수 | 미정 |
+| Q14 | 함수 이름 확정 (7.2) | 1주차에 윤수가 확정 | 최윤수 | **일부(2026-11-12):** 단계 7 가짜 저장소로 `lib/services/services.dart`에 모양을 정함 — `AuthService.signInAnonymously`, `ClassService.createClass·joinClass·watchClass·watchParticipantCount`, `MissService.recordMiss·watchMisses`. Firebase 구현 때 확정 |
 | Q15 | 다크 모드, 앱 아이콘, 교수 대시보드 프로젝터용 큰 화면(태블릿·가로) | `DESIGN.md` 13장. 현재 범위 밖 | 팀 | 미정 |
 | Q16 | 제안서 슬라이드 2의 설문 근거(“질문을 망설인 적이 있다” __%, __명) | 최종 발표·보고서 전에 설문 실시 여부와 시기 | 팀 | 미정 |
 | Q17 | 사용성 테스트 인원(“지인 [__]명”) | 15분 모의 수업에 학생 역할 3명 이상 권장 | 팀 | 미정 |
@@ -345,8 +353,11 @@ classes/{classId}/questions/{questionId}
 | Q20 | Figma 연동: IA·User Flow·디자인 시스템·화면을 Figma에서도 보이게(2026-11-11 사용자 요청) | Figma 연결 인증이 먼저 필요. 정본은 `docs/`이고 Figma는 사람이 보는 사본 — 다르면 `docs/`가 이김(AGENTS 2.1). 순서: ① IA·User Flow → ② 디자인 시스템(단계 3과 함께) → ③ 화면 9개(단계 2·3 이후) | 사용자 | **① 완료(2026-11-11):** SCC 팀에 [FigJam 보드](https://www.figma.com/board/bGgU3B4rgISbH5QnR0ESZ9) 생성(IA 구조도, 전체 흐름도, 학생 흐름, 교수 흐름). **② 완료(2026-11-11):** 학교 계정 교육용 팀 Yoon에 [디자인 시스템 파일](https://www.figma.com/design/bx9I4xCbdZSC3j4fYjndMQ) 생성 — 변수 71개(색 25·간격 18·모서리 5·크기 23, 라이트만), 글자 스타일 12·그림자 2, 컴포넌트 Button·TextField·CodeInput(CodeCell)·MissButton·Badge(변형 58개), Foundations 견본·표지. 코드와 117개 값 자동 대조 일치. 글꼴은 Figma에 Pretendard가 없어 임시 Noto Sans KR(600→Medium). 처음 쓰던 개인 계정 SCC 팀은 MCP 한도(월 20회) 소진으로 중단 — 그 팀의 빈 파일 정리는 미정. **③ 화면 9개 대기** |
 | Q21 | 단계 2 `SCREEN_STATES.yaml` 5장의 제안 P1~P9 (수업 이름 30자, 질문 200자, 목록 정렬, 끊김 때 슬라이드 버튼, 인원 문구, 급증 기준, 종료 코드 문구, 리포트 ‘기록 적음’ 기준, 3구간 고르는 법) | 각 제안의 이유는 그 파일 5장 | 사용자 | **결정(2026-11-11):** P1~P9 모두 제안대로 확정 |
 | Q22 | 단계 3 디자인 보정: `DESIGN.md` 10.1 대비 보정 C1~C6, 7.13 하단 탭 바 모양 E1, 7.15 대시보드 보조 행동 배치 E2 | 실측 근거와 보정 후 수치는 `DESIGN.md` 10.1 | 사용자 | **결정(2026-11-11):** C1~C6·E1·E2 제안대로 확정, `DESIGN.md` v1.3과 `lib/theme`에 적용 |
-| Q23 | Pretendard 글꼴 파일을 앱에 넣기 | 공식 배포처에서 내려받아 `assets/fonts/`에 넣고 `pubspec.yaml`에 등록. 내려받기 전에 파일 이름·출처·크기를 알리고 허락받음 | 사용자 | **결정(2026-11-11):** v1.3.9 고정 굵기 3개(Regular·SemiBold·Bold, 약 4.5MB) + 라이선스(SIL OFL 1.1) 넣고 등록, 테스트 통과. **남은 일:** 라이선스를 앱의 ‘오픈소스 라이선스’ 화면에 보이게 하는 연결(`LicenseRegistry`)은 `main.dart`를 만들 때(단계 7) |
+| Q23 | Pretendard 글꼴 파일을 앱에 넣기 | 공식 배포처에서 내려받아 `assets/fonts/`에 넣고 `pubspec.yaml`에 등록. 내려받기 전에 파일 이름·출처·크기를 알리고 허락받음 | 사용자 | **결정(2026-11-11):** v1.3.9 고정 굵기 3개(Regular·SemiBold·Bold, 약 4.5MB) + 라이선스(SIL OFL 1.1) 넣고 등록, 테스트 통과. **남은 일 완료(2026-11-12):** `main.dart`에서 `LicenseRegistry`에 등록, 테스트로 확인 |
 | Q19 | Android 라이선스 미동의: `flutter doctor`가 “Some Android licenses not accepted”라고 알림 | 사용자가 터미널에서 `flutter doctor --android-licenses`를 직접 실행해 동의해야 Android 빌드 가능 | 사용자 | 미정 |
+| Q24 | `MissButton`·`MissChart` 담당: AGENTS 3장은 “단계 3에서 정함”인데 아직 안 정함 | 단계 7에서 S5·S8 전용이라 **임시로 윤수 담당**으로 두고 `lib/widgets`에 넣음 | 팀 | 미정 |
+| Q25 | 인원 문구 충돌: `SCREEN_STATES` S5.ready는 “N이 2 이상이면 ‘지금 N명이 함께 놓쳤어요’”, P5(확정)·DESIGN 7.2는 “누르기 전에는 숫자를 보여 주지 않음” | 우선순위(AGENTS 2.1)대로 **P5를 따름** — 이번 1분 구간에 내가 눌렀을 때만 문구 표시. 확정되면 S5.ready 문구를 고침 | 사용자 | 미정 |
+| Q26 | 리포트·대시보드 구간 슬라이드 동점 규칙(P9 “가장 많이 나온 번호”가 같을 때) | 단계 7에서 임시로 **작은 번호** 먼저(`miss_rules.dart`) | 팀 | 미정 |
 
 ## 13. 변경 기록
 
@@ -363,3 +374,5 @@ classes/{classId}/questions/{questionId}
 | 2026-11-11 | 0.2 | Q23 결정(글꼴 고정 굵기 3개) — 단계 3 완료 |
 | 2026-11-11 | 0.2 | 단계 5: `DECISIONS.md` 생성. 7장 폰트 줄을 Q23 결정(고정 굵기 3파일)에 맞춤 |
 | 2026-11-11 | 0.2 | Q20 ② Figma 디자인 시스템 완료 기록 |
+| 2026-11-12 | 0.2 | 단계 7: Q7·Q9·Q12 결정, Q14 일부, Q23 남은 일 완료, 11.2 환경 문구 확정. Q24~Q26 추가 |
+| 2026-11-12 | 0.2 | Firebase 연결: 7.1 Firestore 구조를 구현 내용으로 갱신(participants·minute 추가), Q12 완료 기록 |

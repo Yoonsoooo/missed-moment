@@ -25,7 +25,7 @@
 | 4 | `docs/USER_FLOW.md` | 어떻게 이동하는가 | 있음 (v0.2) |
 | 5 | `docs/SCREEN_STATES.yaml` | 화면마다 어떤 상태가 있는가 | 있음 (v0.2, P1~P9 확정) |
 | 6 | `docs/DESIGN.md` | 어떻게 보여야 하는가 (디자인 시스템) | 있음 (v1.4, 대비 보정·Q18·글꼴 확정) |
-| 7 | `docs/DECISIONS.md` | 무엇을 왜 골랐는가 | 있음 (v0.2, 단계 0~3 결정 + Figma 디자인 시스템) |
+| 7 | `docs/DECISIONS.md` | 무엇을 왜 골랐는가 | 있음 (v0.3, 단계 0~3·7 결정 + Figma 디자인 시스템) |
 | 8 | `docs/ARCHITECTURE.md` | 코드 구조·데이터·통신·예외 | 단계 8 |
 | — | `docs/references/` | 근거 자료 (**기획제안서.pdf — PRD의 기준**, Apple·Figma·토스 디자인 분석, 워크플로 가이드, 인수인계 원문) | 참고용 |
 
@@ -105,7 +105,7 @@
 | 4 | Design Exploration (선택) | 시안 비교 메모 (가설 3~4안, 무엇을 최적화했고 trade-off는 무엇인지) | 건너뜀 (2026-11-11) — 정본과 확정 결정이 이미 방향을 정해 단계 5로 바로 진행 |
 | 5 | Design Synthesis | `docs/DECISIONS.md` | 완료 (2026-11-11) — V1~V6·D1~D5·N1~N2·Q5·P1~P9·C1~C6·E1~E2·Q18·Q23·Q3·Q4·Q8·Q9·Q20을 이유·대안과 함께 모음. ‘버린 대안’ 일부는 AI 정리라 **팀 확인 필요** |
 | 6 | Figma 정본화 (선택) | Figma 링크 | 일부 진행 — IA·User Flow [FigJam 보드](https://www.figma.com/board/bGgU3B4rgISbH5QnR0ESZ9) 완료(2026-11-11). [디자인 시스템](https://www.figma.com/design/bx9I4xCbdZSC3j4fYjndMQ) 완료(2026-11-11, 학교 계정 Yoon 팀 — 변수 71·스타일 14·컴포넌트 5, 코드와 117개 값 일치). 화면 9개는 대기(PRD Q20 ③). 정본은 `docs/`, Figma는 사람이 보는 사본 — `IA.md`·`USER_FLOW.md`를 고치면 보드도 다시 맞춘다 |
-| 7 | Vertical Slice | 학생이 코드로 입장 → ‘놓쳤어요’ 탭 → 교수 대시보드 그래프에 실시간 반영 | 대기 |
+| 7 | Vertical Slice | 학생이 코드로 입장 → ‘놓쳤어요’ 탭 → 교수 대시보드 그래프에 실시간 반영 | 거의 완료 — 화면 S1·S2·S3·S5·S8, `lib/services`(가짜·Firebase 두 구현), `lib/widgets`, 테스트 82개 통과. **Firebase(서울) 연결 후 웹 두 탭에서 학생 탭 → 교수 그래프 실시간 반영 확인(2026-11-12)**. **남은 일:** 실제 폰 2대 확인(Q19 Android 라이선스 동의 필요), `lib/widgets`·S1~S3 **은재 검토**(TODO(은재) 포함) |
 | 8 | Architecture Validation | `docs/ARCHITECTURE.md` | 대기 |
 | 9 | Full Implementation | 전체 앱 (담당자별 파일 분리) | 대기 |
 | 10 | Independent Review | 읽기 전용 검토 메모 | 대기 |

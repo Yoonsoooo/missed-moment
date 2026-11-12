@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "365641708815",
+    "project_id": "missed-moment-ys1112",
+    "storage_bucket": "missed-moment-ys1112.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:365641708815:android:65299586321ca009223a7a",
+        "android_client_info": {
+          "package_name": "com.missedmoment.missed_moment"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBMffieQ-kD5EOAYgNWV6n8H-04IOLhupU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

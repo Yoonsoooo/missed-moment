@@ -1,121 +1,75 @@
+// ─────────────────────────────────────────────────────────────
+// main.dart — 앱 시작점 (담당: 협의 — 고치면 상대에게 알림, AGENTS 3장)
+//
+// 1) Firebase를 켜고(firebase_options.dart — PRD Q7에 따라 저장소에 포함),
+//    데이터 서비스를 앱 전체에 넣어 준다(provider). 화면은 context.read<...>()로 꺼내 쓴다.
+//    인터넷·Firebase 없이 화면만 보고 싶으면 가짜 저장소로 실행한다:
+//      flutter run --dart-define=FAKE_BACKEND=true
+// 2) 앱 테마(lib/theme)와 첫 화면(S1)을 정한다.
+// 3) Pretendard 글꼴 라이선스(SIL OFL 1.1)를 앱의 ‘오픈소스 라이선스’ 목록에 등록한다(PRD Q23).
+// ─────────────────────────────────────────────────────────────
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
-void main() {
-  runApp(const MyApp());
-}
+import 'firebase_options.dart';
+import 'screens/role_select_screen.dart';
+import 'services/fake_backend.dart';
+import 'services/firebase_backend.dart';
+import 'services/services.dart';
+import 'theme/app_theme.dart';
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+/// true면 Firebase 대신 가짜 저장소(앱 하나 안에서만 공유)로 실행한다.
+const bool kUseFakeBackend = bool.fromEnvironment('FAKE_BACKEND');
 
-  // This widget is the root of your application.
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicense();
+
+  if (kUseFakeBackend) {
+    // FAKE: 화면 확인·개발용 가짜 저장소.
+    final backend = FakeBackend();
+    runApp(MissedMomentApp(auth: FakeAuthService(), classes: backend, misses: backend));
+    return;
   }
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  final backend = FirebaseBackend();
+  runApp(MissedMomentApp(auth: FirebaseAuthService(), classes: backend, misses: backend));
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
+/// Pretendard 라이선스를 showLicensePage 등에 보이게 등록한다(OFL 조건: 라이선스 동봉·표시).
+void registerFontLicense() {
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('assets/fonts/LICENSE-Pretendard.txt');
+    yield LicenseEntryWithLineBreaks(const ['Pretendard'], text);
+  });
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+/// 앱 전체. 테스트에서는 서비스를 가짜로 바꿔 넣어 같은 앱을 띄운다.
+class MissedMomentApp extends StatelessWidget {
+  const MissedMomentApp({super.key, required this.auth, required this.classes, required this.misses});
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
+  final AuthService auth;
+  final ClassService classes;
+  final MissService misses;
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    return MultiProvider(
+      providers: [
+        Provider<AuthService>.value(value: auth),
+        Provider<ClassService>.value(value: classes),
+        Provider<MissService>.value(value: misses),
+      ],
+      child: MaterialApp(
+        title: '놓친순간',
+        theme: AppTheme.light,
+        debugShowCheckedModeBanner: false,
+        home: const RoleSelectScreen(),
       ),
     );
   }
