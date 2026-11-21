@@ -25,6 +25,7 @@
 | 4 | `docs/USER_FLOW.md` | 어떻게 이동하는가 | 있음 (v0.2) |
 | 5 | `docs/SCREEN_STATES.yaml` | 화면마다 어떤 상태가 있는가 | 있음 (v0.2, P1~P9 확정) |
 | 6 | `docs/DESIGN.md` | 어떻게 보여야 하는가 (디자인 시스템) | 있음 (v1.4, 대비 보정·Q18·글꼴 확정) |
+| — | `docs/GIT_GUIDE.md` | GitHub 협업 방법(은재용 초보 안내) | 있음 (2026-11-21) |
 | 7 | `docs/DECISIONS.md` | 무엇을 왜 골랐는가 | 있음 (v0.3, 단계 0~3·7 결정 + Figma 디자인 시스템) |
 | 8 | `docs/ARCHITECTURE.md` | 코드 구조·데이터·통신·예외 | 단계 8 |
 | — | `docs/references/` | 근거 자료 (**기획제안서.pdf — PRD의 기준**, Apple·Figma·토스 디자인 분석, 워크플로 가이드, 인수인계 원문) | 참고용 |
@@ -143,6 +144,9 @@ flutter test
 
 ## 9. git 규칙
 
+- 원격 저장소: [https://github.com/Yoonsoooo/missed-moment](https://github.com/Yoonsoooo/missed-moment) (비공개, 2026-11-21). 사람이 따라 하는 방법은 [`docs/GIT_GUIDE.md`](docs/GIT_GUIDE.md).
+- **각자 자기 담당 파일(3장)은 자기가 직접 고치고 자기 GitHub 계정으로 커밋한다**(과제 조건 C4 — 누가 무엇을 만들었는지 기록에 남긴다). AI 에이전트는 은재 담당 파일을 고치지 않고, 필요하면 은재가 할 일로 제안한다(`TODO(은재)` 또는 GIT_GUIDE 4장).
+- 합칠 때는 GitHub Pull Request로 한다. 상대 담당 파일이 바뀐 PR은 그 담당자가 확인한다.
 - 기본 브랜치는 `main`. 기획 제안서대로 **GitHub 기능별 브랜치**로 작업한다: `feature/<기능ID>-<짧은-영문>` (예: `feature/F3-join-class`, `feature/F4-miss-button`), 정본만 고칠 때는 `docs/<내용>`.
 - 커밋·푸시·병합은 **사용자가 허락했을 때만** 한다(1장 1번).
 - 커밋 메시지는 한국어로, 무엇을 왜 바꿨는지 한 줄 + 필요하면 본문. 관련 기능 ID(F1~F9)나 미결 ID(Q1~)를 적는다.
