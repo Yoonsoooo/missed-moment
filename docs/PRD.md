@@ -221,6 +221,7 @@
 | 상태 관리 | `setState` + `provider` | 화면 안 상태는 setState, 화면 간 공유 상태는 provider |
 | 그래프 | `fl_chart` | `DESIGN.md` 7.11 |
 | 폰트 | Pretendard v1.3.9 고정 굵기 3파일 (OFL) | 앱에 포함, 400·600·700만 사용 (Q23) |
+| 웹 배포 | Firebase Hosting | https://missed-moment-ys1112.web.app — 폰 브라우저로 여는 시험·시연용(2026-11-13, Q27) |
 
 ### 7.1 Firestore 데이터 구조 (단계 7에서 구현 — 최종 확정은 단계 8 `ARCHITECTURE.md`)
 
@@ -332,7 +333,7 @@ classes/{classId}/questions/{questionId}
 
 | ID | 질문 | 제안 / 메모 | 누가 정함 | 결정 |
 |---|---|---|---|---|
-| Q1 | 팀명 | — | 팀 | 미정 |
+| Q1 | 팀명 | — | 팀 | **결정(2026-11-13):** 팀07 |
 | Q2 | 제출 시각 12/13 11:59가 오전인지 밤인지 | 교수님께 확인 | 팀 → 교수님 | 미정 |
 | Q3 | Flutter 프로젝트 위치: 기존 `new_app/flutter_application_1`을 쓸지, 새로 만들지 | `new_app` 폴더 자체를 프로젝트 루트로 하고 새로 만듦(`docs/`·`AGENTS.md`와 `lib/`가 한 루트에 있게). 기존 템플릿은 카운터 예제뿐 | 팀 | **결정(2026-11-11):** `new_app`에 `missed_moment` 프로젝트 생성, 플랫폼 android · ios · web(web은 PC 브라우저 창 여러 개로 학생·교수를 동시에 띄워 보는 개발용). 기존 `flutter_application_1`은 분석·git에서 제외, 삭제 여부는 사용자 확인 대기 |
 | Q4 | git 저장소를 지금 시작할지, 원격(GitHub)을 쓸지 | 제안서 슬라이드 14: “GitHub 기능별 브랜치로 작업” | 팀 | **결정(2026-11-11):** 지금 `git init`(기본 브랜치 `main`). GitHub 원격 저장소 생성·연결은 사용자 계정으로 진행 예정(미완) |
@@ -347,7 +348,7 @@ classes/{classId}/questions/{questionId}
 | Q13 | 수업 종료: 누가 어떻게 끝내는지(교수님 [수업 종료] 버튼?), 종료된 수업 코드 재사용 여부 | 상태 “종료된 수업”이 필요하므로 S8에 [수업 종료] 추가 — 구체안은 `IA.md` 9장 D2 | 단계 1 | **결정(2026-11-11):** S8 [수업 종료] → 확인 바텀시트 → 상태 `ended` → S9. 종료된 코드로는 새로 입장 불가 (`IA.md` D2) |
 | Q14 | 함수 이름 확정 (7.2) | 1주차에 윤수가 확정 | 최윤수 | **일부(2026-11-12):** 단계 7 가짜 저장소로 `lib/services/services.dart`에 모양을 정함 — `AuthService.signInAnonymously`, `ClassService.createClass·joinClass·watchClass·watchParticipantCount`, `MissService.recordMiss·watchMisses`. Firebase 구현 때 확정 |
 | Q15 | 다크 모드, 앱 아이콘, 교수 대시보드 프로젝터용 큰 화면(태블릿·가로) | `DESIGN.md` 13장. 현재 범위 밖 | 팀 | 미정 |
-| Q16 | 제안서 슬라이드 2의 설문 근거(“질문을 망설인 적이 있다” __%, __명) | 최종 발표·보고서 전에 설문 실시 여부와 시기 | 팀 | 미정 |
+| Q16 | 제안서 슬라이드 2의 설문 근거(“질문을 망설인 적이 있다” __%, __명) | 최종 발표·보고서 전에 설문 실시 여부와 시기 | 팀 | **결정(2026-11-13):** 응답 46명 중 37명(80%)이 “수업 중 질문을 망설인 적이 있다”, 9명은 없다 — 제안서 슬라이드 2와 발표 대본에 반영 |
 | Q17 | 사용성 테스트 인원(“지인 [__]명”) | 15분 모의 수업에 학생 역할 3명 이상 권장 | 팀 | 미정 |
 | Q18 | 제안서 목업과 `DESIGN.md`가 다른 부분: ① S2 안내 문구 “이름 없이 참여해요”(목업) vs “이름은 저장되지 않아요”(DESIGN 7.4) ② S6 목록이 목업은 슬라이드별 **카드**, DESIGN 8장은 **ListRow** ③ [입장하기] 버튼이 목업은 남색, DESIGN 13장은 주황 fill로 변경 | ③은 DESIGN 13장에서 이미 결정. ①②는 단계 3(Design Foundation)에서 정함 | 단계 3 | **결정(2026-11-11):** ① “이름은 저장되지 않아요”(약속하는 내용이 정확하고 “익명으로 올라가요”와 결이 같음) ② ListRow(DESIGN 7.6 예시가 이 화면, 다른 목록과 통일) ③ 주황 fill |
 | Q20 | Figma 연동: IA·User Flow·디자인 시스템·화면을 Figma에서도 보이게(2026-11-11 사용자 요청) | Figma 연결 인증이 먼저 필요. 정본은 `docs/`이고 Figma는 사람이 보는 사본 — 다르면 `docs/`가 이김(AGENTS 2.1). 순서: ① IA·User Flow → ② 디자인 시스템(단계 3과 함께) → ③ 화면 9개(단계 2·3 이후) | 사용자 | **① 완료(2026-11-11):** SCC 팀에 [FigJam 보드](https://www.figma.com/board/bGgU3B4rgISbH5QnR0ESZ9) 생성(IA 구조도, 전체 흐름도, 학생 흐름, 교수 흐름). **② 완료(2026-11-11):** 학교 계정 교육용 팀 Yoon에 [디자인 시스템 파일](https://www.figma.com/design/bx9I4xCbdZSC3j4fYjndMQ) 생성 — 변수 71개(색 25·간격 18·모서리 5·크기 23, 라이트만), 글자 스타일 12·그림자 2, 컴포넌트 Button·TextField·CodeInput(CodeCell)·MissButton·Badge(변형 58개), Foundations 견본·표지. 코드와 117개 값 자동 대조 일치. 글꼴은 Figma에 Pretendard가 없어 임시 Noto Sans KR(600→Medium). 처음 쓰던 개인 계정 SCC 팀은 MCP 한도(월 20회) 소진으로 중단 — 그 팀의 빈 파일 정리는 미정. **③ 화면 9개 대기** |
@@ -358,6 +359,7 @@ classes/{classId}/questions/{questionId}
 | Q24 | `MissButton`·`MissChart` 담당: AGENTS 3장은 “단계 3에서 정함”인데 아직 안 정함 | 단계 7에서 S5·S8 전용이라 **임시로 윤수 담당**으로 두고 `lib/widgets`에 넣음 | 팀 | 미정 |
 | Q25 | 인원 문구 충돌: `SCREEN_STATES` S5.ready는 “N이 2 이상이면 ‘지금 N명이 함께 놓쳤어요’”, P5(확정)·DESIGN 7.2는 “누르기 전에는 숫자를 보여 주지 않음” | 우선순위(AGENTS 2.1)대로 **P5를 따름** — 이번 1분 구간에 내가 눌렀을 때만 문구 표시. 확정되면 S5.ready 문구를 고침 | 사용자 | 미정 |
 | Q26 | 리포트·대시보드 구간 슬라이드 동점 규칙(P9 “가장 많이 나온 번호”가 같을 때) | 단계 7에서 임시로 **작은 번호** 먼저(`miss_rules.dart`) | 팀 | 미정 |
+| Q27 | 안드로이드 실기기가 없음: 실기기 확인(DoD “실기기”, 단계 11)을 무엇으로 할지 | 웹 버전을 Firebase Hosting에 배포해 **여러 폰의 브라우저(아이폰 포함)**로 학생·교수를 나눠 접속. 안드로이드 앱 자체는 Android Studio 에뮬레이터로 확인. 폰 브라우저 결과를 “실기기 확인”으로 인정할지는 팀 결정 | 팀 | **일부 결정(2026-11-13):** 웹 배포함 — https://missed-moment-ys1112.web.app (사용자 요청). 실기기 인정 여부·에뮬레이터 확인은 미정 |
 
 ## 13. 변경 기록
 
@@ -376,3 +378,6 @@ classes/{classId}/questions/{questionId}
 | 2026-11-11 | 0.2 | Q20 ② Figma 디자인 시스템 완료 기록 |
 | 2026-11-12 | 0.2 | 단계 7: Q7·Q9·Q12 결정, Q14 일부, Q23 남은 일 완료, 11.2 환경 문구 확정. Q24~Q26 추가 |
 | 2026-11-12 | 0.2 | Firebase 연결: 7.1 Firestore 구조를 구현 내용으로 갱신(participants·minute 추가), Q12 완료 기록 |
+| 2026-11-13 | 0.2 | 웹 배포(Firebase Hosting) 기록, Q27 추가 |
+| 2026-11-13 | 0.2 | 기획 발표 준비: Q1 결정(팀07), Q16 진행 중 기록 |
+| 2026-11-13 | 0.2 | Q16 설문 결과 기록(46명 중 37명, 80%) |

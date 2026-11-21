@@ -52,3 +52,6 @@ app.*.map.json
 /flutter_application_1/
 # 비밀 값. 필요한 변수 이름은 .env.example에 적는다 (AGENTS.md 4.3)
 .env
+
+# Firebase CLI 배포 캐시
+.firebase/
