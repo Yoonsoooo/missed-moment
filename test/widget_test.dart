@@ -1,30 +1,31 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+// widget_test.dart — 앱이 켜지는지 확인하는 가장 기본 테스트(예전 카운터 예제 테스트를 대신함).
+// 화면별 흐름은 test/screens/vertical_slice_test.dart.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:missed_moment/main.dart';
+import 'package:missed_moment/services/fake_backend.dart';
+import 'package:missed_moment/theme/app_colors.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  TestWidgetsFlutterBinding.ensureInitialized();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('앱이 켜지면 우리 테마로 S1 역할 선택 화면이 보인다', (tester) async {
+    final backend = FakeBackend(latency: Duration.zero);
+    await tester.pumpWidget(
+      MissedMomentApp(auth: FakeAuthService(latency: Duration.zero), classes: backend, misses: backend),
+    );
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('학생으로 참여'), findsOneWidget);
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.theme!.scaffoldBackgroundColor, AppColors.canvas);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('Pretendard 라이선스가 앱 라이선스 목록에 등록된다 (PRD Q23)', () async {
+    registerFontLicense();
+    final entries = await LicenseRegistry.licenses.toList();
+    expect(entries.any((e) => e.packages.contains('Pretendard')), isTrue);
   });
 }

@@ -1,0 +1,94 @@
+// miss_rules_test.dart — 집계 규칙 단위 테스트 (담당: 최윤수)
+// 근거: PRD R1·Q5, SCREEN_STATES P5·P6·P9 (S5.recorded·S5.cooldown·S8.live test: required)
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:missed_moment/services/miss_rules.dart';
+import 'package:missed_moment/services/models.dart';
+
+MissRecord rec(String student, DateTime at, {int slide = 1}) =>
+    MissRecord(id: '$student-$at', classId: 'c', studentId: student, createdAt: at, slide: slide);
+
+void main() {
+  final t0 = DateTime(2026, 11, 12, 9, 23, 0);
+
+  test('쿨다운은 30초 (R1)', () {
+    expect(kMissCooldown, const Duration(seconds: 30));
+  });
+
+  test('1분 구간은 고정 분 — 09:23:47 → 09:23:00 (Q5)', () {
+    expect(minuteOf(DateTime(2026, 11, 12, 9, 23, 47, 500)), t0);
+  });
+
+  test('막대는 누른 횟수가 아니라 학생 수 — 같은 구간 재탭은 1명 (R1, Q5)', () {
+    final records = [
+      rec('a', t0.add(const Duration(seconds: 5))),
+      rec('a', t0.add(const Duration(seconds: 40))), // 쿨다운 뒤 같은 분 재탭
+      rec('b', t0.add(const Duration(seconds: 50))),
+    ];
+    final buckets = bucketize(records);
+    expect(buckets, hasLength(1));
+    expect(buckets.single.students, 2);
+    expect(studentsInMinute(records, t0), 2);
+  });
+
+  test('다음 분에 다시 누르면 새 구간에서 다시 집계', () {
+    final records = [rec('a', t0), rec('a', t0.add(const Duration(minutes: 1)))];
+    expect(bucketize(records).map((b) => b.students), [1, 1]);
+  });
+
+  test('같은 구간에 이미 누른 학생인지 (R1) — 기록은 남기고 집계만 뺄 때 씀', () {
+    final records = [rec('a', t0.add(const Duration(seconds: 10)))];
+    expect(alreadyCounted(records, 'a', t0.add(const Duration(seconds: 45))), isTrue);
+    expect(alreadyCounted(records, 'a', t0.add(const Duration(minutes: 1))), isFalse);
+    expect(alreadyCounted(records, 'b', t0), isFalse);
+  });
+
+  test('구간 슬라이드는 가장 많이 나온 번호 (P9)', () {
+    final records = [rec('a', t0, slide: 12), rec('b', t0, slide: 12), rec('c', t0, slide: 11)];
+    expect(bucketize(records).single.topSlide, 12);
+  });
+
+  test('timeline은 빈 분을 0명 막대로 채우고 최근 N개만 남긴다', () {
+    final buckets = bucketize([rec('a', t0), rec('b', t0.add(const Duration(minutes: 3)))]);
+    final bars = timeline(buckets, t0.add(const Duration(minutes: 4, seconds: 10)));
+    expect(bars.map((b) => b.students), [1, 0, 0, 1, 0]);
+    expect(timeline(buckets, t0.add(const Duration(minutes: 30)), maxBars: 15), hasLength(15));
+    expect(timeline(const [], t0), isEmpty);
+  });
+
+  group('급증 기준 (P6: 3명과 참여 인원 30% 중 큰 값 이상)', () {
+    test('시연 3명 참여 — 3명이면 급증', () {
+      expect(isSpike(3, 3), isTrue);
+      expect(isSpike(2, 3), isFalse);
+    });
+    test('20명 참여 — 30%인 6명부터', () {
+      expect(isSpike(5, 20), isFalse);
+      expect(isSpike(6, 20), isTrue);
+    });
+    test('0명은 급증이 아님', () => expect(isSpike(0, 0), isFalse));
+  });
+
+  group('인원 문구 (P5)', () {
+    test('이번 구간에 내가 안 눌렀으면 숫자 없음', () {
+      expect(countMessage(studentsNow: 5, iPressedThisMinute: false), isNull);
+    });
+    test('나 혼자면 복습 안내', () {
+      expect(countMessage(studentsNow: 1, iPressedThisMinute: true), '기록해 뒀어요. 내 기록에서 다시 볼 수 있어요');
+    });
+    test('2명 이상이면 “지금 N명이 함께 놓쳤어요”', () {
+      expect(countMessage(studentsNow: 7, iPressedThisMinute: true), '지금 7명이 함께 놓쳤어요');
+    });
+  });
+
+  test('결론 구간은 가장 많이 놓친 구간, 같으면 최근', () {
+    final bars = [
+      MinuteBucket(minute: t0, students: 3, topSlide: 4),
+      MinuteBucket(minute: t0.add(const Duration(minutes: 1)), students: 3, topSlide: 5),
+      MinuteBucket(minute: t0.add(const Duration(minutes: 2)), students: 1, topSlide: 6),
+    ];
+    expect(peakBucket(bars)!.topSlide, 5);
+    expect(peakBucket([MinuteBucket(minute: t0, students: 0, topSlide: 0)]), isNull);
+  });
+
+  test('hhmm은 두 자리', () => expect(hhmm(DateTime(2026, 1, 1, 9, 5)), '09:05'));
+}

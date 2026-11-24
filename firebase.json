@@ -1,0 +1,41 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "missed-moment-ys1112",
+          "appId": "1:365641708815:android:65299586321ca009223a7a",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "missed-moment-ys1112",
+          "configurations": {
+            "android": "1:365641708815:android:65299586321ca009223a7a",
+            "ios": "1:365641708815:ios:9d9c863e29578b53223a7a",
+            "web": "1:365641708815:web:8cc9a809966e60d8223a7a"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

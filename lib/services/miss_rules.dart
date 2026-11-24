@@ -1,0 +1,106 @@
+// ─────────────────────────────────────────────────────────────
+// miss_rules.dart — ‘놓쳤어요’ 집계 규칙 (담당: 최윤수)
+//
+// 화면·저장소와 상관없는 순수 함수만 모았다. 그래서
+//   1) 가짜 저장소에서 Firebase로 바꿔도 규칙은 그대로이고
+//   2) 단위 테스트로 규칙을 바로 확인할 수 있다(test/services/miss_rules_test.dart).
+// 근거: PRD R1·Q5, SCREEN_STATES P5·P6·P9, DECISIONS 4장.
+// ─────────────────────────────────────────────────────────────
+
+import 'dart:math' as math;
+
+import 'models.dart';
+
+/// 누른 뒤 버튼이 잠기는 시간(R1). 매직 넘버 대신 이름 있는 상수(AGENTS 4.2).
+const Duration kMissCooldown = Duration(seconds: 30);
+
+/// 급증 기준의 최소 인원(P6).
+const int kSpikeMinStudents = 3;
+
+/// 급증 기준의 참여 인원 비율(P6).
+const double kSpikeRatio = 0.3;
+
+/// 시각을 고정 1분 구간의 시작으로 내린다(PRD Q5 — 누른 시점부터 60초가 아님).
+/// 09:23:47 → 09:23:00. 그래프 막대와 구간이 같아야 교수님이 숫자를 맞춰 볼 수 있다.
+DateTime minuteOf(DateTime t) => DateTime(t.year, t.month, t.day, t.hour, t.minute);
+
+/// 기록들을 1분 구간별로 묶는다(시각 순).
+///
+/// - 막대 높이는 **놓친 학생 수**다. 한 학생이 같은 구간에 여러 번 눌러도 1명(R1, Q5).
+/// - 구간의 슬라이드는 그 구간 기록에서 가장 많이 나온 번호(P9).
+///   같은 횟수면 작은 번호 — 정본에 동점 규칙이 없어 임시로 정함(단계 9에서 확인).
+List<MinuteBucket> bucketize(Iterable<MissRecord> records) {
+  final byMinute = <DateTime, List<MissRecord>>{};
+  for (final r in records) {
+    byMinute.putIfAbsent(minuteOf(r.createdAt), () => []).add(r);
+  }
+  final minutes = byMinute.keys.toList()..sort();
+  return [
+    for (final m in minutes)
+      MinuteBucket(
+        minute: m,
+        students: byMinute[m]!.map((r) => r.studentId).toSet().length,
+        topSlide: _mostFrequentSlide(byMinute[m]!),
+      ),
+  ];
+}
+
+int _mostFrequentSlide(List<MissRecord> records) {
+  final counts = <int, int>{};
+  for (final r in records) {
+    counts[r.slide] = (counts[r.slide] ?? 0) + 1;
+  }
+  final best = counts.entries.toList()
+    ..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key));
+  return best.isEmpty ? 0 : best.first.key;
+}
+
+/// 첫 기록 구간부터 [now] 구간까지 빈 구간(0명)을 채워서, 마지막 [maxBars]개만 돌려준다.
+/// 그래프에 기록이 없던 분도 빈 막대로 보여야 시간 흐름이 보인다.
+List<MinuteBucket> timeline(List<MinuteBucket> buckets, DateTime now, {int maxBars = 15}) {
+  if (buckets.isEmpty) return const [];
+  final byMinute = {for (final b in buckets) b.minute: b};
+  final end = minuteOf(now).isAfter(buckets.last.minute) ? minuteOf(now) : buckets.last.minute;
+  final out = <MinuteBucket>[];
+  for (var m = buckets.first.minute; !m.isAfter(end); m = m.add(const Duration(minutes: 1))) {
+    out.add(byMinute[m] ?? MinuteBucket(minute: m, students: 0, topSlide: 0));
+  }
+  return out.length > maxBars ? out.sublist(out.length - maxBars) : out;
+}
+
+/// 이 구간에 놓친 학생 수.
+int studentsInMinute(Iterable<MissRecord> records, DateTime minute) =>
+    records.where((r) => minuteOf(r.createdAt) == minute).map((r) => r.studentId).toSet().length;
+
+/// 이 학생이 같은 구간에 이미 눌렀는가 — true면 새 기록은 집계에서 뺀다(R1, Q5).
+bool alreadyCounted(Iterable<MissRecord> records, String studentId, DateTime at) =>
+    records.any((r) => r.studentId == studentId && minuteOf(r.createdAt) == minuteOf(at));
+
+/// 급증인가(P6): 1분 구간 놓친 학생 수가 ‘3명’과 ‘참여 인원의 30%’ 중 큰 값 이상.
+/// 시연(학생 폰 3대)에서도 뜨고, 큰 강의에서는 비율이 기준이 된다.
+bool isSpike(int students, int participants) =>
+    students > 0 && students >= math.max(kSpikeMinStudents.toDouble(), participants * kSpikeRatio);
+
+/// S5 버튼 아래 인원 문구(P5).
+///
+/// - 이번 구간에 내가 아직 안 눌렀으면 숫자를 보여 주지 않는다(null).
+/// - 나 혼자면 복습 북마크로 쓸모가 있다는 문구(R2).
+/// - 2명 이상이면 “지금 N명이 함께 놓쳤어요”.
+String? countMessage({required int studentsNow, required bool iPressedThisMinute}) {
+  if (!iPressedThisMinute) return null;
+  if (studentsNow <= 1) return '기록해 뒀어요. 내 기록에서 다시 볼 수 있어요';
+  return '지금 $studentsNow명이 함께 놓쳤어요';
+}
+
+/// 대시보드 결론 한 줄(DESIGN 7.11)에 쓸 구간: 놓친 학생이 가장 많은 구간, 같으면 최근 구간.
+MinuteBucket? peakBucket(List<MinuteBucket> buckets) {
+  MinuteBucket? best;
+  for (final b in buckets) {
+    if (b.students == 0) continue;
+    if (best == null || b.students >= best.students) best = b;
+  }
+  return best;
+}
+
+/// “09:05”처럼 시:분 두 자리로 쓴다(intl 패키지 없이).
+String hhmm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
