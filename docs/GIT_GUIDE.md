@@ -54,14 +54,19 @@ flutter pub get
 
 ## 3. 작업 시작: 최신 코드 받고 내 브랜치 만들기 (작업할 때마다)
 
-> **지금(2026-11-21)은** 앱 코드가 아직 `main`이 아니라 `feature/F1-F5-vertical-slice` 브랜치에 있어요(폰 확인 뒤 `main`에 합칠 예정). 그래서 당분간은 이 브랜치에서 시작해요. `main`에 합쳐지면 아래의 `feature/F1-F5-vertical-slice`를 `main`으로 바꿔 쓰면 돼요.
+> 앱 코드는 모두 `main`에 있어요(2026-11-24 병합). 작업은 항상 **최신 `main`에서 내 브랜치를 새로 만들어** 시작해요.
 
 ```bash
-git fetch origin
+git switch main
 ```
 ```bash
-git switch -c feature/F1-eunjae-todo origin/feature/F1-F5-vertical-slice
+git pull
 ```
+```bash
+git switch -c feature/F1-eunjae-todo
+```
+
+- 1번째 줄: `main`으로 옮기기 / 2번째 줄: GitHub의 최신 내용 받기 / 3번째 줄: 거기서 내 브랜치 만들기
 
 - 브랜치 이름 규칙: `feature/<기능ID>-<짧은-영문>` (예: `feature/F3-join-class`, `feature/F1-eunjae-todo`).
 - 이미 만든 내 브랜치로 돌아갈 때는 `git switch 브랜치이름`.
@@ -127,7 +132,7 @@ git push -u origin feature/F1-eunjae-todo
 ## 8. 합쳐 달라고 요청하기 (Pull Request)
 
 1. https://github.com/Yoonsoooo/missed-moment 에 들어가면 **Compare & pull request** 버튼이 떠요.
-2. **base**는 `feature/F1-F5-vertical-slice`(나중에는 `main`), **compare**는 내 브랜치로 맞춰요.
+2. **base**는 `main`, **compare**는 내 브랜치로 맞춰요.
 3. 제목과 설명에 무엇을 바꿨는지 적고 **Create pull request**를 눌러요.
 4. 윤수가 확인하고 합쳐요. 고칠 점이 있으면 PR에 댓글로 남겨요.
 
@@ -148,3 +153,4 @@ git push -u origin feature/F1-eunjae-todo
 | 날짜 | 내용 |
 |---|---|
 | 2026-11-21 | 첫 작성. 비공개 저장소 생성, 은재가 자기 계정으로 커밋하는 방식 확정 |
+| 2026-11-24 | 앱 코드가 `main`에 병합됨(PR #1) — 시작 브랜치와 PR base를 `main`으로 바꿈 |
