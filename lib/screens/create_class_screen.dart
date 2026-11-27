@@ -147,7 +147,7 @@ class _CreateClassScreenState extends State<CreateClassScreen> {
       variant: AppTextFieldVariant.hero,
       label: '수업 이름',
       // TODO(은재): 안내 예시 수업 이름을 우리 학과 과목명으로 바꿔 보세요.
-      hint: '모바일 프로그래밍',
+      hint: '앱프로그래밍',
       maxLength: kMaxClassTitleLength,
       enabled: !_creating,
       autofocus: true,
@@ -155,9 +155,25 @@ class _CreateClassScreenState extends State<CreateClassScreen> {
       // 30자에 닿으면 안내(S3.name_typing).
       helperText: atLimit ? '$kMaxClassTitleLength자까지 쓸 수 있어요' : null,
       // 글자가 바뀔 때마다 화면을 다시 그려서 버튼을 켜고 끄고, 30자 안내를 갱신해요.
-      onChanged: (_) => setState(() {}),
-      onSubmitted: (_) {
-        if (_canCreate) _create();
+      onChanged: (_) {
+        // 입력을 고치면 오류 문구를 지우고 화면을 다시 그려요.
+        setState(() {
+          _error = null;
+        });
+      },
+      onSubmitted: (value) {
+        // 이미 수업방을 만들고 있으면 한 번 더 요청하지 않아요.
+        if (_creating) return;
+
+        // 앞뒤 공백을 지운 뒤 글자가 하나도 없는지 확인해요.
+        if (value.trim().isEmpty) {
+          setState(() {
+            _error = '수업 이름을 입력해 주세요';
+          });
+          return; // 여기서 끝내서 아래의 _create()를 실행하지 않아요.
+        }
+
+        _create();
       },
     );
   }
