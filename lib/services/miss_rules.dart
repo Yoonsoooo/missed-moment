@@ -104,3 +104,28 @@ MinuteBucket? peakBucket(List<MinuteBucket> buckets) {
 
 /// “09:05”처럼 시:분 두 자리로 쓴다(intl 패키지 없이).
 String hhmm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+// ── 리포트(S9)·질문 정렬(X2) 규칙 — 단계 9 ─────────────────────
+
+/// 리포트 ‘많이 놓친 구간’ 개수(P9).
+const int kTopBucketCount = 3;
+
+/// 리포트 ‘기록이 적음’ 기준(P8): 놓친 기록이 이 수보다 적으면 3구간을 고르지 않는다.
+const int kTooFewRecords = 3;
+
+/// 리포트 ‘많이 놓친 3구간’(P9): 놓친 학생 수가 많은 순, 같으면 **이른 시각 먼저**. 0명 구간은 뺀다.
+/// [buckets]는 bucketize() 결과를 그대로 넣으면 된다. 원래 목록은 바꾸지 않는다.
+List<MinuteBucket> topBuckets(List<MinuteBucket> buckets, [int count = kTopBucketCount]) {
+  final sorted = buckets.where((b) => b.students > 0).toList()
+    ..sort((a, b) => b.students != a.students ? b.students.compareTo(a.students) : a.minute.compareTo(b.minute));
+  return sorted.take(count).toList();
+}
+
+/// 리포트 ‘기록이 적음’인가(P8, S9.too_few): 놓친 기록이 3건 미만.
+/// 같은 구간 재탭도 1건으로 센다 — P8은 ‘기록’ 수 기준이고, 3구간을 고를 수 있는지 보는 용도다.
+bool isTooFew(Iterable<MissRecord> records) => records.length < kTooFewRecords;
+
+/// 공감 많은 순 질문(S9 ‘공감 많은 질문’, X2 정렬). 같으면 최신 질문 먼저 — S7 기본 정렬(최신 순)과 같은 방향.
+/// (동점 규칙은 정본에 없어 임시로 정함 — Q26처럼 팀 확인 대상)
+List<Question> questionsByLikes(Iterable<Question> questions) => questions.toList()
+  ..sort((a, b) => b.likeCount != a.likeCount ? b.likeCount.compareTo(a.likeCount) : b.createdAt.compareTo(a.createdAt));

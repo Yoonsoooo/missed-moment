@@ -2,7 +2,7 @@
 // firestore.rules — Firestore 보안 규칙 (담당: 최윤수, PRD N8·Q7)
 //
 // firebase_options.dart의 키는 공개 식별자라서, 실제로 데이터를 지키는 것은 이 규칙이다.
-// 원칙: 로그인(익명 포함)한 사람만 읽고, 내 것만 쓰고, 기록은 고치거나 지울 수 없다.
+// 원칙: 로그인(익명 포함)한 사람만 읽고, 내 것만 쓰고, 기록은 지우지 않는다(ARCHITECTURE 5장).
 // 배포: firebase deploy --only firestore:rules --project missed-moment-ys1112
 // ─────────────────────────────────────────────────────────────
 rules_version = '2';
@@ -12,6 +12,16 @@ service cloud.firestore {
 
     function signedIn() {
       return request.auth != null;
+    }
+
+    // 슬라이드 번호 범위 1~999(S6.memo_editing). 교수님 슬라이드도 같은 범위.
+    function validSlide(n) {
+      return n is int && n >= 1 && n <= 999;
+    }
+
+    // 진행 중인 수업인가 — 끝난 수업에는 기록·질문을 새로 남길 수 없다(S7.class_ended). 문서 읽기 1번이 든다.
+    function classIsLive(classId) {
+      return get(/databases/$(database)/documents/classes/$(classId)).data.status == 'live';
     }
 
     // 수업: 코드로 찾아야 하므로 로그인한 사람은 읽을 수 있다.
@@ -33,6 +43,7 @@ service cloud.firestore {
       allow update: if signedIn()
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentSlide', 'status'])
+        && validSlide(request.resource.data.currentSlide)
         && request.resource.data.status in ['live', 'ended'];
 
       allow delete: if false;
@@ -46,18 +57,73 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // ‘놓쳤어요’ 기록: 내 익명 ID로만 남길 수 있고, 남긴 뒤에는 고치거나 지울 수 없다.
-      // (메모는 공개 범위 Q6가 정해지면 따로 규칙을 만든다)
+      // ‘놓쳤어요’ 기록: 내 익명 ID로, 진행 중인 수업에만 남길 수 있다. 지울 수 없다.
+      // 고치기는 내 기록의 슬라이드 번호만(A2) — 시각·학생 ID는 잠금. 메모는 여기 없다(users/{uid}/notes, A1).
       match /misses/{missId} {
         allow read: if signedIn();
         allow create: if signedIn()
           && request.resource.data.studentId == request.auth.uid
           && request.resource.data.keys().hasOnly(['studentId', 'slide', 'createdAt', 'minute'])
-          && request.resource.data.slide is int
-          && request.resource.data.slide >= 1
+          && validSlide(request.resource.data.slide)
           && request.resource.data.createdAt is timestamp
-          && request.resource.data.minute is timestamp;
-        allow update, delete: if false;
+          && request.resource.data.minute is timestamp
+          && classIsLive(classId);
+        allow update: if signedIn()
+          && resource.data.studentId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slide'])
+          && validSlide(request.resource.data.slide);
+        allow delete: if false;
+      }
+
+      // 질문(F7): 쓴 사람 = 나, 1~200자(P2), 공감 0으로 시작, 진행 중인 수업에만.
+      // 고치기는 공감 목록(likedBy)만, 그리고 넣거나 빼는 값이 내 ID 하나뿐일 때만(A3 — 남의 공감은 못 건드림).
+      match /questions/{questionId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['text', 'authorId', 'likedBy', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 200
+          && request.resource.data.likedBy == []
+          && request.resource.data.createdAt is timestamp
+          && classIsLive(classId);
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy'])
+          && request.resource.data.likedBy is list
+          && request.resource.data.likedBy.toSet().difference(resource.data.likedBy.toSet())
+               .union(resource.data.likedBy.toSet().difference(request.resource.data.likedBy.toSet()))
+               .hasOnly([request.auth.uid]);
+        allow delete: if false;
+      }
+    }
+
+    // 내 것: 본인만 읽고 쓴다.
+    match /users/{uid} {
+      // 내 수업 목록(S4, A4): 역할·수업 이름·시각 세 칸.
+      match /classes/{classId} {
+        allow read: if signedIn() && uid == request.auth.uid;
+        allow create, update: if signedIn()
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['role', 'title', 'joinedAt'])
+          && request.resource.data.role in ['student', 'professor']
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 30
+          && request.resource.data.joinedAt is timestamp;
+        allow delete: if false;
+      }
+
+      // 내 메모(S6, A1·Q6): 본인만 읽음. 0~200자(Q29).
+      match /notes/{missId} {
+        allow read, delete: if signedIn() && uid == request.auth.uid;
+        allow create, update: if signedIn()
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['classId', 'memo', 'updatedAt'])
+          && request.resource.data.classId is string
+          && request.resource.data.memo is string
+          && request.resource.data.memo.size() <= 200
+          && request.resource.data.updatedAt is timestamp;
       }
     }
 

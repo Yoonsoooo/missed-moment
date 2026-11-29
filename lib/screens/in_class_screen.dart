@@ -78,17 +78,24 @@ class _InClassScreenState extends State<InClassScreen> {
     // 저장 응답을 기다리지 않고 바로 잠근다 — 연타로 두 번 저장되는 것을 막는다(R1).
     setState(() => _cooldownUntil = now.add(kMissCooldown));
     try {
-      await context.read<MissService>().recordMiss(
+      final result = await context.read<MissService>().recordMiss(
             classId: _room.id,
             studentId: widget.studentId,
             slide: _room.currentSlide, // 교수님이 넘긴 현재 슬라이드(R3)
             at: now,
           );
+      // 서버 응답은 기다리지 않는다(ARCHITECTURE 6.2, Q28 ②) — 끊겨 있어도 바로 ‘기록됨’.
+      // 서버가 나중에 거절했을 때만 알려 준다(거절된 기록은 저장소가 목록에서 되돌린다).
+      unawaited(result.sent.catchError((Object _) => _recordFailed()));
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _cooldownUntil = null); // 저장 실패면 잠금을 풀어 다시 누를 수 있게
-      showAppToast(context, '기록하지 못했어요. 다시 눌러 주세요');
+      _recordFailed();
     }
+  }
+
+  void _recordFailed() {
+    if (!mounted) return;
+    setState(() => _cooldownUntil = null); // 저장 실패면 잠금을 풀어 다시 누를 수 있게
+    showAppToast(context, '기록하지 못했어요. 다시 눌러 주세요');
   }
 
   @override

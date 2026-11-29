@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 버전 | 0.2 |
-| 작성일 | 2026-11-11 (최종 수정 2026-11-24) |
+| 작성일 | 2026-11-11 (최종 수정 2026-11-29) |
 | 상태 | 초안 — 12장 미결 사항을 하나씩 정하는 중 |
 | 함께 보는 정본 | `docs/DESIGN.md`(디자인), `docs/IA.md`·`docs/USER_FLOW.md`(화면 구조·이동), `AGENTS.md`(작업 규칙). 단계 2부터 `SCREEN_STATES.yaml`이 추가됨 |
 | 원본 자료 | **`docs/references/기획제안서.pdf`(팀 기획 제안서 15장 — 이 PRD의 기준)**, `docs/references/HANDOFF_PROMPT.md`(인수인계 원문) |
@@ -331,7 +331,7 @@ users/{uid}/notes/{missId}               classId, memo, updatedAt       ← 메�
 | Q11 | iOS 지원 범위: 개발 PC가 Windows라 iOS 빌드·실행이 불가능함. 통합 테스트(폰 4대)에 아이폰이 섞이면 설치가 안 됨 | Android 실기기로 테스트·시연하고 iOS는 “코드상 지원, 미검증”으로 둘지, Mac을 빌릴지. 폰이 모자라면 web 창을 학생 역할로 보탤 수 있음 | 팀 | 미정 |
 | Q12 | Firebase 프로젝트를 누구 계정으로 만들고 둘 다 접근할지 | 한 명이 만들고 다른 한 명을 구성원으로 초대 | 팀 | **결정(2026-11-12):** 윤수 계정으로 만들고 은재를 구성원으로 초대. **완료(2026-11-12):** 프로젝트 `missed-moment-ys1112` 생성(flutterfire configure — android·ios·web 앱 등록), 익명 로그인 사용, Firestore `asia-northeast3`(서울) 생성, 보안 규칙 배포. 은재 초대는 확인 못 함 |
 | Q13 | 수업 종료: 누가 어떻게 끝내는지(교수님 [수업 종료] 버튼?), 종료된 수업 코드 재사용 여부 | 상태 “종료된 수업”이 필요하므로 S8에 [수업 종료] 추가 — 구체안은 `IA.md` 9장 D2 | 단계 1 | **결정(2026-11-11):** S8 [수업 종료] → 확인 바텀시트 → 상태 `ended` → S9. 종료된 코드로는 새로 입장 불가 (`IA.md` D2) |
-| Q14 | 함수 이름 확정 (7.2) | 1주차에 윤수가 확정 | 최윤수 | **일부(2026-11-12):** 단계 7 가짜 저장소로 `lib/services/services.dart`에 모양을 정함 — `AuthService.signInAnonymously`, `ClassService.createClass·joinClass·watchClass·watchParticipantCount`, `MissService.recordMiss·watchMisses`. Firebase 구현 때 확정. **최종안(2026-11-24, 단계 8):** `ARCHITECTURE.md` 4장 — `QuestionService` 추가, `setSlide·endClass·watchMyClasses·updateMissSlide·watchNotes·saveMemo·watchQuestions·postQuestion·setLike`. 윤수 확인 대기 |
+| Q14 | 함수 이름 확정 (7.2) | 1주차에 윤수가 확정 | 최윤수 | **일부(2026-11-12):** 단계 7 가짜 저장소로 `lib/services/services.dart`에 모양을 정함 — `AuthService.signInAnonymously`, `ClassService.createClass·joinClass·watchClass·watchParticipantCount`, `MissService.recordMiss·watchMisses`. Firebase 구현 때 확정. **최종안(2026-11-24, 단계 8):** `ARCHITECTURE.md` 4장 — `QuestionService` 추가, `setSlide·endClass·watchMyClasses·updateMissSlide·watchNotes·saveMemo·watchQuestions·postQuestion·setLike`. **결정(2026-11-29, 윤수):** 최종안대로 확정 + Q28에 따른 `watchOnline(classId)` 추가 |
 | Q15 | 다크 모드, 앱 아이콘, 교수 대시보드 프로젝터용 큰 화면(태블릿·가로) | `DESIGN.md` 13장. 현재 범위 밖 | 팀 | 미정 |
 | Q16 | 제안서 슬라이드 2의 설문 근거(“질문을 망설인 적이 있다” __%, __명) | 최종 발표·보고서 전에 설문 실시 여부와 시기 | 팀 | **결정(2026-11-13):** 응답 46명 중 37명(80%)이 “수업 중 질문을 망설인 적이 있다”, 9명은 없다 — 제안서 슬라이드 2와 발표 대본에 반영 |
 | Q17 | 사용성 테스트 인원(“지인 [__]명”) | 15분 모의 수업에 학생 역할 3명 이상 권장 | 팀 | 미정 |
@@ -345,8 +345,8 @@ users/{uid}/notes/{missId}               classId, memo, updatedAt       ← 메�
 | Q25 | 인원 문구 충돌: `SCREEN_STATES` S5.ready는 “N이 2 이상이면 ‘지금 N명이 함께 놓쳤어요’”, P5(확정)·DESIGN 7.2는 “누르기 전에는 숫자를 보여 주지 않음” | 우선순위(AGENTS 2.1)대로 **P5를 따름** — 이번 1분 구간에 내가 눌렀을 때만 문구 표시. 확정되면 S5.ready 문구를 고침 | 사용자 | 미정 |
 | Q26 | 리포트·대시보드 구간 슬라이드 동점 규칙(P9 “가장 많이 나온 번호”가 같을 때) | 단계 7에서 임시로 **작은 번호** 먼저(`miss_rules.dart`) | 팀 | 미정 |
 | Q27 | 안드로이드 실기기가 없음: 실기기 확인(DoD “실기기”, 단계 11)을 무엇으로 할지 | 웹 버전을 Firebase Hosting에 배포해 **여러 폰의 브라우저(아이폰 포함)**로 학생·교수를 나눠 접속. 안드로이드 앱 자체는 Android Studio 에뮬레이터로 확인. 폰 브라우저 결과를 “실기기 확인”으로 인정할지는 팀 결정 | 팀 | **일부 결정(2026-11-13):** 웹 배포함 — https://missed-moment-ys1112.web.app (사용자 요청). 실기기 인정 여부·에뮬레이터 확인은 미정 |
-| Q28 | 끊김 감지와 오프라인 쓰기 방식(G1 “끊김 감지 방식은 단계 8에서 정함”) | **단계 8 제안(`ARCHITECTURE.md` 6.2·6.3):** ① 새 패키지 없이 Firestore `isFromCache`로 끊김 감지(`watchOnline`) ② ‘놓쳤어요’·메모·공감·질문 쓰기는 서버 응답을 기다리지 않고 바로 반영, 같은 구간 확인은 받은 기록으로 계산 ③ 웹에서 오프라인 저장(persistence) 켜기(`main.dart` — 협의 파일) | 최윤수 | 미정 |
-| Q29 | 메모 최대 길이(S6) — 정본에 없음 | **제안:** 질문과 같은 200자(P2와 통일), 보안 규칙에서도 막음 | 팀 | 미정 |
+| Q28 | 끊김 감지와 오프라인 쓰기 방식(G1 “끊김 감지 방식은 단계 8에서 정함”) | **단계 8 제안(`ARCHITECTURE.md` 6.2·6.3):** ① 새 패키지 없이 Firestore `isFromCache`로 끊김 감지(`watchOnline`) ② ‘놓쳤어요’·메모·공감·질문 쓰기는 서버 응답을 기다리지 않고 바로 반영, 같은 구간 확인은 받은 기록으로 계산 ③ 웹에서 오프라인 저장(persistence) 켜기(`main.dart` — 협의 파일) | 최윤수 | **결정(2026-11-29, 윤수):** ①②③ 제안대로. ③은 협의 파일이라 은재에게 알리고 화면 연결 때 반영 |
+| Q29 | 메모 최대 길이(S6) — 정본에 없음 | **제안:** 질문과 같은 200자(P2와 통일), 보안 규칙에서도 막음 | 팀 | **결정(2026-11-29, 윤수):** 200자. 서비스(`kMaxMemoLength`)와 보안 규칙에서 막음 |
 
 ## 13. 변경 기록
 
@@ -370,3 +370,4 @@ users/{uid}/notes/{missId}               classId, memo, updatedAt       ← 메�
 | 2026-11-13 | 0.2 | Q16 설문 결과 기록(46명 중 37명, 80%) |
 | 2026-11-21 | 0.2 | Q4 완료: 비공개 GitHub 저장소, 자기 계정 커밋·PR 방식 |
 | 2026-11-24 | 0.2 | 단계 8: 7.1·7.2를 `ARCHITECTURE.md` 요약으로 바꿈(users·notes·questions.likedBy). Q6 결정, Q14 최종안, Q28·Q29 추가. 1장 팀명·3.1 설문을 Q1·Q16 결정에 맞춤 |
+| 2026-11-29 | 0.2 | Q14·Q28·Q29 결정(윤수 — 단계 8 제안대로). 단계 9 시작 |
