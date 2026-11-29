@@ -91,4 +91,40 @@ void main() {
   });
 
   test('hhmm은 두 자리', () => expect(hhmm(DateTime(2026, 1, 1, 9, 5)), '09:05'));
+
+  group('리포트 규칙 (S9, P8·P9)', () {
+    MinuteBucket b(int minute, int students) =>
+        MinuteBucket(minute: t0.add(Duration(minutes: minute)), students: students, topSlide: minute + 1);
+
+    test('많이 놓친 3구간: 학생 수 많은 순, 같으면 이른 시각 먼저, 0명 제외 (P9)', () {
+      final buckets = [b(0, 2), b(1, 5), b(2, 0), b(3, 2), b(4, 5), b(5, 1)];
+      final top = topBuckets(buckets);
+      expect(top.map((e) => e.minute), [t0.add(const Duration(minutes: 1)), t0.add(const Duration(minutes: 4)), t0]);
+      expect(top.map((e) => e.students), [5, 5, 2]);
+      expect(buckets.first.students, 2, reason: '원래 목록은 그대로');
+      expect(topBuckets([b(0, 0), b(1, 1)]), hasLength(1), reason: '0명 구간은 고르지 않음');
+      expect(topBuckets(const []), isEmpty);
+    });
+
+    test('기록 3건 미만이면 기록이 적음 (P8)', () {
+      expect(isTooFew(const []), isTrue);
+      expect(isTooFew([rec('a', t0), rec('a', t0.add(const Duration(seconds: 40)))]), isTrue);
+      expect(isTooFew([rec('a', t0), rec('b', t0), rec('c', t0)]), isFalse);
+    });
+  });
+
+  test('공감 많은 질문 순, 같으면 최신 먼저 (S9, X2)', () {
+    Question q(String id, int minute, Set<String> likes) =>
+        Question(id: id, classId: 'c', text: id, createdAt: t0.add(Duration(minutes: minute)), likedBy: likes);
+    final sorted = questionsByLikes([
+      q('old-1', 0, {'a'}),
+      q('top', 1, {'a', 'b', 'c'}),
+      q('new-1', 2, {'b'}),
+      q('none', 3, {}),
+    ]);
+    expect(sorted.map((e) => e.id), ['top', 'new-1', 'old-1', 'none']);
+    expect(sorted.first.likeCount, 3);
+    expect(sorted.first.likedByMe('b'), isTrue);
+    expect(sorted.last.likedByMe('b'), isFalse);
+  });
 }

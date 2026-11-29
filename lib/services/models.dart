@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────
 // models.dart — 화면과 서비스가 주고받는 데이터 모양 (담당: 최윤수)
 //
-// Firestore 문서 구조(PRD 7.1 초안)와 같은 모양으로 둔다.
-// 지금은 가짜 저장소(fake_backend.dart)가 이 모양으로 데이터를 돌려주고,
-// Firebase로 바꿔도 화면 코드는 그대로 쓸 수 있게 하는 것이 목적이다.
-// 이름·학번 같은 개인정보 필드는 두지 않는다(PRD N1). 학생은 익명 ID로만 구분한다.
+// Firestore 문서 구조(ARCHITECTURE 3장)와 같은 모양으로 둔다.
+// 가짜 저장소(fake_backend.dart)와 Firebase 구현(firebase_backend.dart)이 모두 이 모양으로 데이터를 돌려주므로,
+// 저장소를 바꿔도 화면 코드는 그대로 쓸 수 있다.
+// 이름·학번 같은 개인정보 필드는 두지 않는다(PRD N1). 사람은 익명 ID로만 구분한다.
 // ─────────────────────────────────────────────────────────────
 
 /// 수업 상태. 교수님이 [수업 종료]를 누르면 ended가 된다(IA D2).
@@ -58,6 +58,7 @@ class MissRecord {
     required this.studentId,
     required this.createdAt,
     required this.slide,
+    this.pending = false,
   });
 
   final String id;
@@ -66,7 +67,21 @@ class MissRecord {
   /// 익명 학생 ID. 이름이 아니다.
   final String studentId;
   final DateTime createdAt;
+
+  /// 누를 때의 슬라이드 번호(R3). 학생이 S6에서 고칠 수 있다(A2).
   final int slide;
+
+  /// 아직 서버에 보내지 못한 기록인가(Firestore `hasPendingWrites`) — S6 ‘보내는 중’ 배지.
+  final bool pending;
+
+  MissRecord copyWith({int? slide, bool? pending}) => MissRecord(
+        id: id,
+        classId: classId,
+        studentId: studentId,
+        createdAt: createdAt,
+        slide: slide ?? this.slide,
+        pending: pending ?? this.pending,
+      );
 }
 
 /// 그래프 막대 하나 = 고정 1분 구간의 집계 결과(PRD Q5, P9).
@@ -90,16 +105,76 @@ class JoinResult {
   const JoinResult(this.outcome, [this.classRoom]);
   final JoinOutcome outcome;
 
-  /// joined일 때만 들어 있다.
+  /// joined·ended일 때 들어 있다.
   final ClassRoom? classRoom;
 }
 
 /// ‘놓쳤어요’ 저장 결과.
 class MissResult {
-  const MissResult({required this.record, required this.counted});
+  const MissResult({required this.record, required this.counted, required this.sent});
   final MissRecord record;
 
   /// 이번 기록이 그래프 집계에 들어갔는가.
   /// 같은 1분 구간에 이미 누른 학생이면 false(R1, PRD Q5) — 기록 자체는 남는다.
   final bool counted;
+
+  /// 서버가 받으면 끝나는 Future(Q28 ②). **기다리지 않는다** — 끊겼으면 다시 연결될 때까지 끝나지 않는다.
+  /// 서버가 거절하면 오류로 끝나므로, 화면은 `.catchError`로 토스트만 띄운다(S5 ‘기록하지 못했어요’).
+  final Future<void> sent;
+}
+
+/// 내 수업 목록(S4)에서 나의 역할. 역할에 따라 줄을 눌렀을 때 갈 곳이 다르다(IA D4).
+enum ClassRole { student, professor }
+
+/// 내 수업 목록 한 줄 (Firestore `users/{uid}/classes/{classId}`, A4).
+/// 수업 상태(진행 중·종료)는 여기에 없다 — 줄마다 `watchClass`로 받는다(ARCHITECTURE 3.1).
+class MyClassEntry {
+  const MyClassEntry({required this.classId, required this.role, required this.title, required this.joinedAt});
+
+  final String classId;
+  final ClassRole role;
+
+  /// 목록 표시용 수업 이름 복사본.
+  final String title;
+
+  /// 참여·개설 시각 — 최근 순 정렬 기준.
+  final DateTime joinedAt;
+}
+
+/// 내 메모 하나 (Firestore `users/{uid}/notes/{missId}`, A1). 본인만 읽는다.
+class Note {
+  const Note({required this.missId, required this.classId, required this.memo});
+
+  /// 어느 ‘놓쳤어요’ 기록의 메모인지. 문서 ID와 같다.
+  final String missId;
+  final String classId;
+
+  /// 0~200자(Q29). 빈 글자면 ‘메모 추가’로 보인다.
+  final String memo;
+}
+
+/// 질문 하나 (Firestore `classes/{classId}/questions/{questionId}`, F7·A3).
+/// 쓴 사람 ID(authorId)는 보안 규칙 확인용이라 모델에 두지 않는다 — 화면에 나올 일이 없다(N1).
+class Question {
+  const Question({
+    required this.id,
+    required this.classId,
+    required this.text,
+    required this.createdAt,
+    required this.likedBy,
+  });
+
+  final String id;
+  final String classId;
+  final String text;
+  final DateTime createdAt;
+
+  /// 공감한 익명 ID 목록. 한 사람은 한 번만 들어간다(F7).
+  final Set<String> likedBy;
+
+  /// 공감 수 = 목록 길이(A3). 숫자를 따로 저장하지 않아 어긋날 일이 없다.
+  int get likeCount => likedBy.length;
+
+  /// 내가 공감했는가 — 공감 칩을 채울지 정한다(S7.liked).
+  bool likedByMe(String uid) => likedBy.contains(uid);
 }
