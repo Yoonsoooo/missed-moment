@@ -45,6 +45,18 @@ class FirebaseAuthService implements AuthService {
   }
 }
 
+/// 웹에서 Firestore 오프라인 저장(persistence)을 켠다(PRD Q28 ③, ARCHITECTURE 6.3).
+/// FlutterFire 웹은 기본으로 꺼져 있어, 끊긴 채 새로고침하면 아직 못 보낸 기록이 사라진다.
+/// 여러 탭 모드: 같은 브라우저 탭 두 개(학생·교수)로 확인할 때 두 번째 탭이 오프라인 저장을 못 여는 문제를 막는다.
+/// Firestore를 처음 쓰기 전에 한 번만 부른다(main.dart). 앱(안드로이드·iOS)은 기본으로 켜져 있어 아무것도 안 한다.
+void enableWebPersistence({required bool isWeb, FirebaseFirestore? db}) {
+  if (!isWeb) return;
+  (db ?? FirebaseFirestore.instance).settings = const Settings(
+    persistenceEnabled: true,
+    webPersistentTabManager: WebPersistentMultipleTabManager(),
+  );
+}
+
 /// 서버에서만 읽는다 — 끊겨 있으면 캐시의 옛 값 대신 바로 오류가 난다.
 /// (기본값은 끊기면 캐시를 돌려줘서, 있는 코드도 ‘없는 코드’로 보일 수 있다)
 const GetOptions _fromServer = GetOptions(source: Source.server);
