@@ -159,4 +159,30 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text.length, 30);
     expect(find.text('30자까지 쓸 수 있어요'), findsOneWidget);
   });
+  
+  testWidgets('공백으로 제출하면 오류가 뜨고 이름을 고치면 수업방을 만들 수 있어요', (tester) async {
+  await openApp(tester);
+  await tester.tap(find.text('교수님으로 수업방 만들기'));
+  await settle(tester);
+
+  final nameField = find.byType(TextField);
+  final errorMessage = find.text('수업 이름을 입력해 주세요');
+
+  await tester.enterText(nameField, '   ');
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await settle(tester);
+  expect(errorMessage, findsOneWidget);
+  expect(find.text('수업 시작'), findsNothing);
+
+  await tester.enterText(nameField, '자료구조');
+  await settle(tester);
+  expect(errorMessage, findsNothing);
+
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await settle(tester);
+  final code = find.byWidgetPredicate(
+    (widget) => widget is Text && RegExp(r'^\d{6}$').hasMatch(widget.data ?? ''),
+  );
+  expect(code, findsOneWidget);
+});
 }
