@@ -6,7 +6,7 @@
 | 작성일 | 2026-11-24 |
 | 다루는 것 | 코드 폴더 구조, 화면 ↔ 서비스 연결, Firestore 데이터 구조와 보안 규칙, 실시간 통신, 오프라인·오류 처리, 테스트 방법. **단계 9(전체 구현)에서 이 문서대로 만든다** |
 | 다루지 않는 것 | 무엇을 만드는지(`PRD.md`), 화면 구조·이동(`IA.md`·`USER_FLOW.md`), 화면별 상태 문구(`SCREEN_STATES.yaml`), 모습(`DESIGN.md`). 고른 이유는 `DECISIONS.md` 7장(A1~A4) |
-| 기준 코드 | 단계 8: `main` f98930d. 단계 9-1(2026-11-29): 브랜치 `feature/F4-F9-services` — 4장 함수 전부 구현(가짜·Firebase), 5장 규칙 파일 작성(배포 전) |
+| 기준 코드 | 단계 8: `main` f98930d. 단계 9-1(2026-11-29): 브랜치 `feature/F4-F9-services` — 4장 함수 전부 구현(가짜·Firebase), 5장 규칙 파일 작성. `main` 병합(PR #5, 5989682) 후 규칙 배포(2026-11-30) |
 
 > 표시 규칙: **[지금]** = 단계 7에 이미 있는 것, **[단계 9]** = 이 문서대로 새로 만들 것. Q14·Q28·Q29는 2026-11-29 윤수가 제안대로 확정했다(DECISIONS 7장). 서비스·모델·규칙(3~5장)은 단계 9-1에서 구현했고, 화면 연결은 9장 순서대로 한다.
 
@@ -189,7 +189,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 그 밖 | 막음 | 막음 | 막음 | 막음 |
 
 - `likedBy` 규칙은 “이전 목록과 새 목록의 차이가 내 uid뿐” 으로 쓴다(`toSet().difference(...)` 양쪽의 합이 `hasOnly([내 uid])`). 한 학생이 남의 공감을 지우거나 두 번 넣을 수 없다. 이미 공감한 상태에서 다시 넣는 것(차이 없음)은 허용 — 화면이 연타해도 거절 토스트가 뜨지 않게.
-- **단계 9-1(2026-11-29):** 위 표대로 `firestore.rules`를 썼고 `firebase deploy --only firestore:rules --dry-run`으로 문법 확인(compiled successfully). **아직 배포하지 않았다** — 배포 전에는 Firebase로 실행하면 수업 만들기·참여(내 수업 목록 일괄 쓰기)가 거절된다.
+- **단계 9-1(2026-11-29):** 위 표대로 `firestore.rules`를 썼고 `firebase deploy --only firestore:rules --dry-run`으로 문법 확인(compiled successfully). **2026-11-30 배포 완료**(`firebase deploy --only firestore:rules` — released). 8장 수동 점검표(남의 기록 고치기·남의 공감 지우기·종료 후 기록·질문·남의 메모 읽기가 거절되는지)는 아직 안 했다 — 화면이 붙은 뒤 단계 11에서 한다.
 - ‘수업이 live일 때만’은 규칙 안에서 `get(/databases/$(database)/documents/classes/$(classId)).data.status == 'live'`로 확인한다(문서 읽기 1번이 더 든다).
 - 규칙을 고치면 `firebase deploy --only firestore:rules --project missed-moment-ys1112`로 배포하고, 두 브라우저 창으로 확인한다. Firestore 에뮬레이터 자동 규칙 테스트는 범위 밖(설치 부담) — 대신 8장 수동 점검표.
 
@@ -276,3 +276,4 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-11-24 | 0.1 | 단계 8 첫 작성. 단계 7 코드 구조를 정리하고 A1~A4(메모 본인 전용, 슬라이드 고치기 반영, 공감 `likedBy`, 내 수업 목록 문서) 사용자 확정 반영. 함수 최종안(Q14), 끊김 감지·쓰기 방식(Q28), 메모 길이(Q29)는 제안 |
 | 2026-11-29 | 0.1 | 사용자 검토 완료. 기준 코드를 은재 PR #3 병합 후(f98930d, 테스트 83개)로 갱신 |
 | 2026-11-29 | 0.2 | Q14·Q28·Q29 확정 반영([제안] 표시 지움). 단계 9-1 구현 내용: `watchOnline` 추가, `postQuestion`을 `Future<void>`로, 쓰기 함수 약속·`MissResult.sent`·서버에서만 읽기·가짜 저장소 거절 흉내, 규칙 파일 작성(배포 전). 테스트 98개 |
+| 2026-11-30 | 0.2 | 보안 규칙 배포 완료 기록(5장). 수동 점검표는 아직 |

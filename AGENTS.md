@@ -108,7 +108,7 @@
 | 6 | Figma 정본화 (선택) | Figma 링크 | 일부 진행 — IA·User Flow [FigJam 보드](https://www.figma.com/board/bGgU3B4rgISbH5QnR0ESZ9) 완료(2026-11-11). [디자인 시스템](https://www.figma.com/design/bx9I4xCbdZSC3j4fYjndMQ) 완료(2026-11-11, 학교 계정 Yoon 팀 — 변수 71·스타일 14·컴포넌트 5, 코드와 117개 값 일치). 화면 9개는 대기(PRD Q20 ③). 정본은 `docs/`, Figma는 사람이 보는 사본 — `IA.md`·`USER_FLOW.md`를 고치면 보드도 다시 맞춘다 |
 | 7 | Vertical Slice | 학생이 코드로 입장 → ‘놓쳤어요’ 탭 → 교수 대시보드 그래프에 실시간 반영 | 거의 완료 — 화면 S1·S2·S3·S5·S8, `lib/services`(가짜·Firebase 두 구현), `lib/widgets`, 테스트 82개 통과, **`main`에 병합(PR #1, 2026-11-24)**. **Firebase(서울) 연결 후 웹 두 탭에서 학생 탭 → 교수 그래프 실시간 반영 확인(2026-11-12)**. **남은 일:** 실제 폰 확인 — 안드로이드 실기기가 없어 [웹 배포](https://missed-moment-ys1112.web.app)(2026-11-13)를 폰 브라우저로 열어 확인 예정, 인정 여부는 Q27. 안드로이드 앱은 에뮬레이터로 확인(Q19 라이선스 동의 필요), `lib/widgets`·S1~S3 **은재 검토**(TODO(은재) 3개 중 1개 완료 — 은재 PR #3 병합 2026-11-29, 테스트 83개) |
 | 8 | Architecture Validation | `docs/ARCHITECTURE.md` | 완료 (2026-11-24) — 데이터 구조 A1~A4(메모 본인 전용·슬라이드 고치기 반영·공감 `likedBy`·내 수업 목록 문서) 사용자 확정, 함수 최종안 Q14·끊김/오프라인 쓰기 Q28·메모 길이 Q29는 2026-11-29 제안대로 확정. 단계 9 구현 순서는 ARCHITECTURE 9장 |
-| 9 | Full Implementation | 전체 앱 (담당자별 파일 분리) | 진행 중 — **9-1 서비스·모델·가짜 저장소(2026-11-29)**: `lib/services` 4장 함수 전부(가짜·Firebase), `firestore.rules` 작성(dry-run 통과, **배포 전**), 테스트 98개. 다음: 규칙 배포·`main.dart`(협의) → S8 완성 |
+| 9 | Full Implementation | 전체 앱 (담당자별 파일 분리) | 진행 중 — **9-1 서비스·모델·가짜 저장소(2026-11-29)**: `lib/services` 4장 함수 전부(가짜·Firebase), `firestore.rules` 작성·**배포(2026-11-30)**, 테스트 98개, `main` 병합(PR #5). 다음: `main.dart`(협의 — 질문 서비스·웹 오프라인 저장) → S8 완성 |
 | 10 | Independent Review | 읽기 전용 검토 메모 | 대기 |
 | 11 | Automated Verification | `flutter analyze`, `flutter test`, 빌드, 실제 폰 2대 이상 실시간 테스트 결과 | 대기 |
 | 12 | Spec Update | `docs/*` 갱신 | 대기 |
