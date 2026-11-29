@@ -1,0 +1,268 @@
+# 놓친순간 — ARCHITECTURE (코드 구조 · 데이터 · 통신 · 예외)
+
+| 항목 | 내용 |
+|---|---|
+| 문서 버전 | 0.1 (단계 8 Architecture Validation) |
+| 작성일 | 2026-11-24 |
+| 다루는 것 | 코드 폴더 구조, 화면 ↔ 서비스 연결, Firestore 데이터 구조와 보안 규칙, 실시간 통신, 오프라인·오류 처리, 테스트 방법. **단계 9(전체 구현)에서 이 문서대로 만든다** |
+| 다루지 않는 것 | 무엇을 만드는지(`PRD.md`), 화면 구조·이동(`IA.md`·`USER_FLOW.md`), 화면별 상태 문구(`SCREEN_STATES.yaml`), 모습(`DESIGN.md`). 고른 이유는 `DECISIONS.md` 7장(A1~A4) |
+| 기준 코드 | `main` 브랜치 f98930d (단계 7 Vertical Slice + 은재 PR #3 병합 후) |
+
+> 표시 규칙: **[지금]** = 단계 7에 이미 있는 것, **[단계 9]** = 이 문서대로 새로 만들 것, **[제안]** = 사용자 확인 대기(PRD 12장 Q14·Q28·Q29).
+
+---
+
+## 1. 한눈에 보기
+
+```text
+┌──────────── 화면 (lib/screens) ─────────────┐
+│ S1~S3 (은재)        S4~S9 (윤수)             │   setState: 화면 안 상태
+│        context.read<XxxService>()            │   (provider는 서비스를 꺼내 쓰는 통로)
+└──────────────────────┬──────────────────────┘
+                       │  Future(한 번) / Stream(실시간)
+┌──────────── 서비스 (lib/services) ──────────┐
+│ services.dart   함수 모양(abstract class)    │
+│ models.dart     데이터 모양                  │
+│ miss_rules.dart 집계 규칙(순수 함수)         │
+│ fake_backend.dart     ← --dart-define=FAKE_BACKEND=true
+│ firebase_backend.dart ← 기본                 │
+└──────────────────────┬──────────────────────┘
+                       │  snapshots() 실시간 리스너
+┌──────── Firebase (missed-moment-ys1112) ────┐
+│ Auth: 익명 로그인                            │
+│ Firestore (asia-northeast3 서울) + firestore.rules │
+│ Hosting: 웹 빌드 (폰 브라우저 확인용, Q27)   │
+└─────────────────────────────────────────────┘
+```
+
+- **원칙 1 — 화면은 Firebase를 모른다.** 화면은 `services.dart`의 함수만 부른다(AGENTS 4.2). 그래서 가짜 저장소와 Firebase를 `main.dart` 한 곳에서 바꿔 끼울 수 있고, 위젯 테스트는 가짜 저장소로 돌린다.
+- **원칙 2 — 집계는 순수 함수로.** “1분 구간 학생 수”, “급증”, “상위 3구간” 같은 규칙은 `miss_rules.dart`에서만 계산한다. 저장소에는 원래 기록만 두고, 화면이 받은 기록으로 매번 다시 센다. 저장소를 바꿔도 규칙과 테스트는 그대로다.
+- **원칙 3 — 개인정보 없음.** 모든 사람은 익명 ID(`uid`)로만 구분한다. 이름·학번 칸은 어느 문서에도 없다(PRD N1).
+
+## 2. 폴더와 파일
+
+| 경로 | 담당 | 지금 있는 것 [지금] | 단계 9에 추가 [단계 9] |
+|---|---|---|---|
+| `lib/main.dart` | 협의 | Firebase 시작, 서비스 3개를 `MultiProvider`로 넣음, 가짜 저장소 스위치, 글꼴 라이선스 등록 | `QuestionService` 추가, (Q28 확정 시) 웹 오프라인 저장 켜기 |
+| `lib/theme/` | 은재 | 색·글자·간격·버튼 크기·그림자·ThemeData | — |
+| `lib/widgets/` | 은재 | `Pressable`, `AppButton`, `AppTextField`, `CodeInput`, `TopHeader`, `AppToast` | `ListRow`, `ClassTabBar`, `Badge`, `InfoCard`, 바텀시트 틀, 빈 상태·스켈레톤, `OfflineBanner` (은재\_할일 5단계) |
+| `lib/widgets/miss_button.dart`, `miss_chart.dart` | 윤수(임시, Q24) | ‘놓쳤어요’ 버튼, 1분 막대그래프 | — |
+| `lib/screens/` S1~S3 | 은재 | `role_select_screen`, `join_class_screen`, `create_class_screen` | 남은 상태(은재\_할일 4단계). S2·S3 성공 시 ‘내 목록’ 기록은 서비스가 함께 처리하므로 화면 코드는 그대로 |
+| `lib/screens/` S4~S9 | 윤수 | `in_class_screen`(S5), `dashboard_screen`(S8) | `my_classes_screen`(S4), `student_class_shell`(S5·S6·S7 하단 탭 틀, D1), `my_misses_screen`(S6), `question_board_screen`(S7), `report_screen`(S9) |
+| `lib/services/` | 윤수 | 위 1장 그림의 5개 파일 | 함수 추가(4장), 모델 추가(3.3) |
+| `firestore.rules` | 윤수 | `classes`·`participants`·`misses` 규칙 | `users`·`questions` 규칙, `misses` 슬라이드 고치기(5장) |
+| `firestore.indexes.json` | 윤수 | 비어 있음 | 비워 둠 — 4.4 참고 |
+| `test/` | 각 담당 | 83개 (규칙·가짜 저장소·Vertical Slice·테마) | 화면별 상태 테스트(8장) |
+
+- **화면 하나에 파일 하나**(AGENTS 4.2). `student_class_shell`은 화면이 아니라 탭 3개를 담는 틀이라 별도 파일로 둔다(D1). 탭 바 위젯 `ClassTabBar`는 은재, 틀 화면은 윤수.
+
+## 3. 데이터 구조 (Firestore)
+
+### 3.1 컬렉션
+
+```text
+classes/{classId}                                [지금]
+  title          string  1~30자 (P1)
+  code           string  6자리 숫자
+  ownerId        string  만든 교수님 uid
+  currentSlide   int     현재 슬라이드 (1부터)
+  status         string  'live' | 'ended' (D2)
+  createdAt      timestamp  서버 시각
+
+classes/{classId}/participants/{uid}             [지금] 참여 인원(P6). 문서 ID = 학생 uid
+  joinedAt       timestamp  서버 시각
+
+classes/{classId}/misses/{missId}                [지금] ‘놓쳤어요’ 기록
+  studentId      string  학생 uid
+  slide          int     1~999. 학생이 고칠 수 있음 [단계 9, A2]
+  createdAt      timestamp  누른 시각(기기 시각 — 6.4)
+  minute         timestamp  고정 1분 구간 시작 (Q5)
+
+classes/{classId}/questions/{questionId}         [단계 9] 질문 (F7, A3)
+  text           string  1~200자 (P2), 앞뒤 공백 제거
+  authorId       string  쓴 학생 uid — 보안 규칙 확인용, 화면에 표시하지 않음
+  likedBy        array<string>  공감한 학생 uid 목록. 공감 수 = 길이
+  createdAt      timestamp  기기 시각
+
+users/{uid}/classes/{classId}                    [단계 9] 내 수업 목록 (F9, A4)
+  role           string  'student' | 'professor'
+  title          string  수업 이름 (목록 표시용 복사본)
+  joinedAt       timestamp  참여·개설 시각 (최근 순 정렬)
+
+users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본인만 읽음 (F6, A1·Q6)
+  classId        string  어느 수업의 기록인지
+  memo           string  0~200자 [제안 Q29]
+  updatedAt      timestamp
+```
+
+- PRD 7.1 초안의 `misses.memo`, `questions.likeCount`는 **두지 않는다.** 메모는 `users/{uid}/notes`(A1), 공감 수는 `likedBy` 길이(A3)로 대신한다 — 같은 값을 두 군데 저장하면 어긋날 수 있기 때문이다.
+- 수업 상태(`live`/`ended`)는 `users/{uid}/classes`에 복사하지 않는다. 교수님이 수업을 끝낼 때 학생들의 목록 문서를 고칠 권한이 없으므로, S4는 줄마다 `classes/{classId}`를 읽어 상태 배지를 붙인다.
+
+### 3.2 화면 ↔ 데이터 (IA 5장 확정본)
+
+| 데이터 | 쓰는 곳(함수) | 읽는 곳 |
+|---|---|---|
+| 익명 uid | S1 `signInAnonymously` | 모든 화면 |
+| `classes` | S3 `createClass`, S8 `setSlide`·`endClass` | S2, S4, S5~S9 |
+| `participants` | S2 `joinClass` | S8 (P6 급증 기준) |
+| `users/{uid}/classes` | S2 `joinClass`, S3 `createClass` (같은 일괄 쓰기) | S4 |
+| `misses` | S5 `recordMiss`, S6 `updateMissSlide` | S5(인원), S6(내 것만), S8, S9 |
+| `users/{uid}/notes` | S6 `saveMemo` | S6 |
+| `questions` | S7·S6 바텀시트 `postQuestion`, S7 `setLike` | S7, S8(개수), S9 |
+
+### 3.3 모델 추가 (`models.dart`) [단계 9]
+
+| 모델 | 칸 | 비고 |
+|---|---|---|
+| `MissRecord` | 기존 + `pending`(bool) | Firestore `hasPendingWrites` — S6 ‘보내는 중’ 배지 |
+| `Question` | `id`, `classId`, `text`, `createdAt`, `likedBy`(Set) | `likeCount => likedBy.length`, `likedBy.contains(uid)` → 내가 공감했는지. `authorId`는 모델에 두지 않음 |
+| `MyClassEntry` | `classId`, `role`(enum), `title`, `joinedAt` | S4 한 줄 |
+| `Note` | `missId`, `classId`, `memo` | S6 메모 |
+
+## 4. 서비스 함수 (Q14 최종안) [제안 — 윤수 확인]
+
+`services.dart`의 모양. 가짜 저장소와 Firebase 구현이 **둘 다** 이 모양을 구현한다.
+
+### 4.1 함수 목록
+
+| 서비스 | 함수 | 돌려주는 것 | 상태 |
+|---|---|---|---|
+| `AuthService` | `currentUid` | `String?` | [지금] |
+| | `signInAnonymously()` | `Future<String>` | [지금] |
+| `ClassService` | `createClass(title, ownerId)` | `Future<ClassRoom>` — + `users/{uid}/classes` 기록 | [지금] → 기록 추가 |
+| | `joinClass(code, studentId)` | `Future<JoinResult>` — + `users/{uid}/classes` 기록 | [지금] → 기록 추가 |
+| | `watchClass(classId)` | `Stream<ClassRoom>` | [지금] |
+| | `watchParticipantCount(classId)` | `Stream<int>` | [지금] |
+| | `setSlide(classId, slide)` | `Future<void>` (1 이상) | [단계 9] S8 |
+| | `endClass(classId)` | `Future<void>` | [단계 9] S8 |
+| | `watchMyClasses(uid)` | `Stream<List<MyClassEntry>>` 최근 순 | [단계 9] S4 |
+| `MissService` | `recordMiss(classId, studentId, slide, at)` | `Future<MissResult>` | [지금] → 6.2대로 고침 |
+| | `watchMisses(classId)` | `Stream<List<MissRecord>>` | [지금] |
+| | `updateMissSlide(classId, missId, slide)` | `Future<void>` (1~999) | [단계 9] S6, A2 |
+| | `watchNotes(uid, classId)` | `Stream<Map<String, Note>>` (키 = missId) | [단계 9] S6, A1 |
+| | `saveMemo(uid, classId, missId, memo)` | `Future<void>` | [단계 9] S6, A1 |
+| `QuestionService` (새로) | `watchQuestions(classId)` | `Stream<List<Question>>` 최신 순 | [단계 9] S7·S8·S9 |
+| | `postQuestion(classId, authorId, text)` | `Future<Question>` | [단계 9] S7, D5 |
+| | `setLike(classId, questionId, uid, liked)` | `Future<void>` — `arrayUnion`/`arrayRemove` | [단계 9] S7, A3 |
+
+- 화면의 내 기록(S6)은 따로 조회하지 않고 `watchMisses` 결과에서 `studentId == 내 uid`만 고른다. 한 수업의 기록은 많아야 수백 개라 충분하고, Firestore 복합 색인이 필요 없다.
+- `miss_rules.dart`에 추가할 순수 함수: `topBuckets(buckets, 3)`(P9, 같으면 이른 시각 먼저), `isTooFew(records)`(P8, 3건 미만), `questionsByLikes`(S9 공감 많은 질문, X2 정렬에도 사용).
+
+### 4.2 화면 안 상태 관리
+
+- **지금 방식을 유지한다:** 화면 `State`가 `initState`에서 필요한 `Stream`을 `listen`하고 `setState`로 다시 그린 뒤, `dispose`에서 모두 취소한다(S5·S8에 이미 있음). provider는 서비스 객체를 꺼내는 통로로만 쓴다(PRD 7장 “화면 안은 setState, 화면 간 공유는 provider”).
+- **학생 탭 틀(`student_class_shell`)이 수업·기록 구독을 한 번만 한다.** `watchClass`·`watchMisses`를 틀에서 받아 S5·S6에 넘기고, S7은 `watchQuestions`를 따로 구독한다. 탭을 옮겨도 구독이 끊겼다 다시 붙지 않아 숫자가 깜빡이지 않는다. `IndexedStack`으로 탭 화면을 살려 둔다.
+- 1초 타이머(30초 잠금 표시·그래프 시간 이동)는 지금처럼 화면 안 `Timer.periodic`.
+
+### 4.3 화면 이동과 넘겨주는 값
+
+| 이동 | 방법(N1) | 넘기는 값 |
+|---|---|---|
+| S1 → S2 / S3 / S4 | `push` | `uid` |
+| S2 → 학생 탭 틀(S5) | `pushReplacement` | `uid`, `ClassRoom` |
+| S3 → S8 | `pushReplacement` | `ClassRoom` |
+| S4 → S5·S6 / S8·S9 (D4) | `push` | `uid`, `classId` (틀·화면이 `watchClass`로 받음) |
+| S8 → S9 (수업 종료 후) | `pushReplacement` | `ClassRoom` |
+| S8 [리포트 보기] → S9 | `push` | `ClassRoom` (S9.in_progress) |
+| S5·S8 뒤로 가기 | `PopScope` + 확인 바텀시트(N2) → S1까지 `popUntil` | — |
+
+### 4.4 색인 (`firestore.indexes.json`)
+
+새 복합 색인이 필요 없도록 조회를 골랐다. 단일 칸 정렬·같음 비교만 쓴다: `users/{uid}/classes` `orderBy(joinedAt desc)`, `questions` `orderBy(createdAt desc)`, `notes` `where(classId ==)`, `classes` `where(code ==)`(+`status ==`). Firebase가 색인 오류를 내면 그 메시지의 링크로 만들고 이 파일에 옮긴다.
+
+## 5. 보안 규칙 (`firestore.rules`) [단계 9에서 추가할 부분]
+
+원칙(지금과 같음): **로그인한 사람만 읽고, 내 것만 쓰고, 기록은 지우지 않는다.**
+
+| 경로 | 읽기 | 만들기 | 고치기 | 지우기 |
+|---|---|---|---|---|
+| `classes` | 로그인 | 내가 owner, 1~30자, 6자리, live·슬라이드 1 [지금] | owner만, `currentSlide`·`status`만 [지금] + `currentSlide >= 1` | 막음 |
+| `participants/{uid}` | 로그인 | 문서 ID = 나 [지금] | 같음 | 막음 |
+| `misses` | 로그인 | 내 uid, 칸 4개 [지금] + **수업이 live일 때만** [제안] | **내 기록의 `slide`만, 1~999** (A2) | 막음 |
+| `questions` | 로그인 | `authorId` = 나, 1~200자, `likedBy == []`, **수업이 live일 때만**(S7.class_ended) | **`likedBy`만, 추가·삭제되는 값이 내 uid 하나뿐일 때** (A3) | 막음 |
+| `users/{uid}/classes` | 나만 | 나만, 칸 3개 | 나만 | 막음 |
+| `users/{uid}/notes` | **나만** (A1) | 나만, 메모 0~200자 | 나만 | 나만 |
+| 그 밖 | 막음 | 막음 | 막음 | 막음 |
+
+- `likedBy` 규칙은 “이전 목록과 새 목록의 차이가 내 uid 하나” 로 쓴다(`toSet().difference(...)`). 한 학생이 남의 공감을 지우거나 두 번 넣을 수 없다.
+- ‘수업이 live일 때만’은 규칙 안에서 `get(/databases/$(database)/documents/classes/$(classId)).data.status == 'live'`로 확인한다(문서 읽기 1번이 더 든다).
+- 규칙을 고치면 `firebase deploy --only firestore:rules --project missed-moment-ys1112`로 배포하고, 두 브라우저 창으로 확인한다. Firestore 에뮬레이터 자동 규칙 테스트는 범위 밖(설치 부담) — 대신 8장 수동 점검표.
+
+## 6. 실시간 통신과 예외
+
+### 6.1 실시간 반영 경로 (N4)
+
+```text
+학생 S5 탭 → recordMiss: misses에 문서 1개 쓰기
+  → (내 폰) 서버 응답 전에 로컬 캐시에 먼저 반영 → 내 화면 인원 문구 즉시 갱신
+  → Firestore 서버(서울) → 교수 S8의 watchMisses 리스너 → bucketize → 막대 갱신
+교수 S8 [다음 슬라이드] → setSlide → 학생 S5의 watchClass 리스너 → 슬라이드 번호 갱신 (R3)
+```
+
+- 반영 시간 측정은 단계 11(실기기·폰 브라우저 2대 이상). 기록 방법: 학생 탭 순간과 교수 화면 변화 순간을 한 영상으로 찍어 프레임 차이를 잼.
+
+### 6.2 쓰기는 서버 응답을 기다리지 않는다 [제안 Q28 ②]
+
+- **문제(지금 코드):** Firestore의 `add()`/`set()` Future는 **서버가 받았을 때** 끝난다. 인터넷이 끊기면 끝나지 않아, 화면이 그 결과를 기다리면 멈춘 것처럼 보인다. 또 `recordMiss`는 저장 전에 같은 구간 기록을 서버에서 한 번 더 조회해 탭마다 왕복이 2번이다.
+- **고칠 방법:** ① 문서 ID를 먼저 만들고(`doc()`) `set()`을 **기다리지 않고** 보낸 뒤 바로 돌아온다. 나중에 규칙 거절 같은 실패가 오면 그때 토스트로 알린다. ② `counted`(같은 1분 구간 재탭인지)는 서버 조회 대신 이미 구독 중인 기록으로 `miss_rules.alreadyCounted()`가 계산한다. → 탭당 왕복 1번, 오프라인에서도 바로 ‘기록됨’.
+- 같은 방식: `saveMemo`(S6.memo_saved의 “연결되면 저장돼요”), `setLike`(S7.liked “바로 반영”), `postQuestion`.
+- 예외: `createClass`·`joinClass`·`endClass`는 서버 확인이 꼭 필요하므로(코드 겹침, 없는 코드, 종료) 지금처럼 기다리고, 오프라인이면 오류 상태를 보여 준다.
+
+### 6.3 끊김 감지 (G1) [제안 Q28 ①]
+
+- **방법:** 새 패키지 없이 Firestore가 알려 주는 정보를 쓴다. 각 실시간 구독을 `includeMetadataChanges: true`로 받아 `metadata.isFromCache`가 true면 “서버와 연결 안 됨”으로 본다. 서비스에 `Stream<bool> watchOnline(classId)`(수업 문서 구독 기준)를 두고, 화면은 이 값으로 `OfflineBanner`(G1)·슬라이드 버튼 비활성(P4)·S8 ‘마지막 업데이트’를 정한다.
+- 버린 대안: `connectivity_plus` 패키지 — 와이파이 연결 여부만 알고 실제 서버 연결은 모름, 패키지 하나 추가.
+- **웹:** FlutterFire 웹은 오프라인 저장(persistence)이 기본으로 꺼져 있어, 끊긴 채 새로고침하면 대기 중 기록이 사라진다. `main.dart`에서 웹일 때 `Settings(persistenceEnabled: true)`를 켠다(협의 파일 — 은재에게 알림).
+
+### 6.4 시각 기준
+
+- `misses.createdAt`·`minute`은 **기기 시각**이다(지금 코드). 학생 화면의 30초 잠금·1분 구간과 같은 시계를 쓰기 위해서다.
+- 위험: 폰 시계가 몇십 초 틀리면 다른 학생과 다른 막대에 들어갈 수 있다. 보통 폰은 자동 시간 맞춤이라 작다고 보고, 단계 11에서 폰 2대 이상으로 확인한다. 문제가 크면 그때 서버 시각으로 바꾸는 안을 다시 연다.
+
+### 6.5 오류 → 화면 상태
+
+| 상황 | 서비스가 하는 일 | 화면 상태 |
+|---|---|---|
+| 익명 로그인 실패 | 예외 | S1.unauthorized / G2 |
+| 없는 코드 · 끝난 수업 | `JoinResult.notFound`/`ended` (예외 아님) | S2 오류 문구, P7 |
+| 코드 5번 겹침 | `StateError` | S3.create_error |
+| 입력 범위 밖(이름·질문·슬라이드·메모) | `ArgumentError` (화면에서 먼저 막고, 규칙이 한 번 더 막음) | 각 입력 오류 |
+| 서버 확인이 필요한 요청 중 끊김 | 예외(`FirebaseException` 등) | 각 `*_error` / `network_error` |
+| 기다리지 않는 쓰기가 나중에 거절됨 | 실패 콜백 → 화면에 알림 | S5 토스트 ‘기록하지 못했어요’, S7.liked 되돌림 |
+| 구독 중 끊김 | 캐시 값 유지, `watchOnline` false | G1 띠, S8.disconnected, P4 |
+| 구독 오류(권한 등) | `Stream` 오류 | 각 `*.error` + [다시 시도] = 다시 구독 |
+
+## 7. 가짜 저장소 (`fake_backend.dart`)
+
+- 4장 함수를 **전부** 같은 모양으로 구현한다(`// FAKE:`). 지연 흉내는 0이면 기다리지 않고, 스트림은 `StreamController`로 만든다(단계 7에서 알게 된 멈춤 방지).
+- 끊김 흉내: `fake.online = false`로 `watchOnline`을 바꿔 G1·P4를 위젯 테스트에서 확인한다.
+- `FAKE_BACKEND=true` 실행은 앱 하나 안에서만 데이터가 공유된다 — 폰 2대 확인은 Firebase로.
+
+## 8. 테스트 방법
+
+| 무엇 | 어떻게 | 위치 |
+|---|---|---|
+| 집계 규칙(P5·P6·P8·P9·Q5·Q26) | 단위 테스트 | `test/services/miss_rules_test.dart` |
+| 가짜 저장소 동작(공감 1번, 슬라이드 고치기, 종료 후 질문 막기) | 단위 테스트 | `test/services/fake_backend_test.dart` |
+| 화면 상태(`SCREEN_STATES.yaml`의 `test: required`) | 위젯 테스트, 가짜 저장소 | `test/screens/<화면>_test.dart` |
+| Firebase 구현·보안 규칙 | 수동 점검표: 브라우저 창 2개(학생·교수)로 ① 남의 기록 고치기 ② 남의 공감 지우기 ③ 종료 후 기록·질문 ④ 남의 메모 읽기가 **거절되는지** | 단계 11 결과로 기록 |
+| 실시간·반영 시간(N4) | 폰(또는 폰 브라우저) 2대 이상 | 단계 11, Q27 |
+
+- 위젯 테스트 주의(단계 7): 스트림 `.first` 같은 Future를 본문에서 직접 `await`하지 않는다(`tester.runAsync` 또는 `pump`). `flutter test --timeout 30s`.
+
+## 9. 단계 9 구현 순서 (제안)
+
+공통 위젯을 은재가 만드는 동안 윤수가 기다리지 않도록, 서비스·규칙을 먼저 하고 화면은 위젯이 준비되는 순서로 한다.
+
+1. **서비스·모델·가짜 저장소** — 4장 함수 전부 + 단위 테스트 (윤수, 위젯 필요 없음)
+2. **S8 완성** — 슬라이드 넘기기·수업 종료·급증 배너·끊김 (바텀시트 틀 필요 → 은재와 순서 맞춤)
+3. **학생 탭 틀 + S6·S7** — `ClassTabBar`·`ListRow`·바텀시트 필요
+4. **S4·S9** — `ListRow`·`InfoCard`·`Badge` 필요
+5. **보안 규칙 배포 + 수동 점검표** (5장, 8장)
+
+## 10. 변경 기록
+
+| 날짜 | 버전 | 내용 |
+|---|---|---|
+| 2026-11-24 | 0.1 | 단계 8 첫 작성. 단계 7 코드 구조를 정리하고 A1~A4(메모 본인 전용, 슬라이드 고치기 반영, 공감 `likedBy`, 내 수업 목록 문서) 사용자 확정 반영. 함수 최종안(Q14), 끊김 감지·쓰기 방식(Q28), 메모 길이(Q29)는 제안 |
+| 2026-11-29 | 0.1 | 사용자 검토 완료. 기준 코드를 은재 PR #3 병합 후(f98930d, 테스트 83개)로 갱신 |

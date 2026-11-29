@@ -3,7 +3,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 버전 | 0.2 |
-| 작성일 | 2026-11-11 (최종 수정 2026-11-11) |
+| 작성일 | 2026-11-11 (최종 수정 2026-11-24) |
 | 상태 | 초안 — 12장 미결 사항을 하나씩 정하는 중 |
 | 함께 보는 정본 | `docs/DESIGN.md`(디자인), `docs/IA.md`·`docs/USER_FLOW.md`(화면 구조·이동), `AGENTS.md`(작업 규칙). 단계 2부터 `SCREEN_STATES.yaml`이 추가됨 |
 | 원본 자료 | **`docs/references/기획제안서.pdf`(팀 기획 제안서 15장 — 이 PRD의 기준)**, `docs/references/HANDOFF_PROMPT.md`(인수인계 원문) |
@@ -20,7 +20,7 @@
 - **부제(제안서 표지):** 수업 중 “방금 뭐라고 했지?”를 모아 질문으로 바꾸는 앱
 - **한 줄 설명:** 수업 중 “방금 뭐라고 했지?”를 버튼 한 번으로 기록하고, 같은 순간을 놓친 학생 수를 모아 교수님께 보여주는 앱.
 - **과제:** 대학 Flutter 기말 프로젝트 “Problem-to-App Challenge” — 생활 속 문제를 해결하는 Flutter 앱 기획·구현.
-- **팀:** 2인 — 최윤수(20250646), 이은재(20250630). 팀명 미정(→ Q1).
+- **팀:** 2인 — 최윤수(20250646), 이은재(20250630). 팀명 팀07(Q1).
 - **플랫폼:** Flutter (Android · iOS), 세로 모드, 라이트 테마. iOS 빌드 가능 여부는 미정(→ Q11).
 
 ## 2. 과제 조건 (반드시 지킬 제약)
@@ -43,7 +43,7 @@
 | 이럴 때 불편해요 | 필기하다가 설명을 놓쳤을 때 · 슬라이드가 너무 빨리 넘어갈 때 · 나만 모르는 것 같아 망설여질 때 | 질문이 없어 이해했는지 알 수 없을 때 · 다음 수업에서 무엇을 보충할지 정할 때 · 대형 강의에서 반응을 살피기 어려울 때 |
 
 - 제안서 대표 상황(예시): “질문하고 싶었는데, 나만 모르는 것 같아서 그냥 넘어갔어요.”
-- 설문 근거(“수업 중 질문을 망설인 적이 있다” __%, 응답 __명)는 제안서에 **추가 예정**으로 비어 있다(→ Q16).
+- 설문 근거: 응답 46명 중 37명(80%)이 “수업 중 질문을 망설인 적이 있다”(Q16).
 
 ### 3.2 문제
 | ID | 문제 |
@@ -223,40 +223,25 @@
 | 폰트 | Pretendard v1.3.9 고정 굵기 3파일 (OFL) | 앱에 포함, 400·600·700만 사용 (Q23) |
 | 웹 배포 | Firebase Hosting | https://missed-moment-ys1112.web.app — 폰 브라우저로 여는 시험·시연용(2026-11-13, Q27) |
 
-### 7.1 Firestore 데이터 구조 (단계 7에서 구현 — 최종 확정은 단계 8 `ARCHITECTURE.md`)
+### 7.1 Firestore 데이터 구조 (요약 — 정본은 `ARCHITECTURE.md` 3장, 2026-11-24 단계 8)
 
 Firebase 프로젝트 `missed-moment-ys1112`, Firestore 위치 `asia-northeast3`(서울), 보안 규칙은 저장소 루트 `firestore.rules`(2026-11-12).
 
 ```text
-classes/{classId}
-  title          수업 이름(1~30자)
-  code           6자리 숫자 코드
-  ownerId        만든 교수님의 익명 ID
-  currentSlide   현재 슬라이드 번호
-  status         'live' | 'ended' (Q13)
-  createdAt      만든 시각(서버 시각)
-
-classes/{classId}/participants/{uid}   ← 참여 인원(P6 급증 기준). 문서 ID = 익명 ID
-  joinedAt       참여 시각
-
-classes/{classId}/misses/{missId}
-  studentId      익명 학생 ID
-  slide          슬라이드 번호
-  createdAt      누른 시각(기기 시각)
-  minute         고정 1분 구간 시작(Q5 — 같은 구간 재탭 확인용)
-  memo           (단계 9) 공개 범위 미정(Q6) — 아직 저장하지 않음
-
-classes/{classId}/questions/{questionId}
-  text           내용
-  likeCount      공감 수
-  createdAt      작성 시각
+classes/{classId}                        title, code, ownerId, currentSlide, status('live'|'ended'), createdAt
+classes/{classId}/participants/{uid}     joinedAt                      ← 참여 인원(P6)
+classes/{classId}/misses/{missId}        studentId, slide, createdAt, minute   ← slide는 본인이 고칠 수 있음(A2)
+classes/{classId}/questions/{questionId} text, authorId, likedBy[], createdAt   ← 공감 수 = likedBy 길이(A3)
+users/{uid}/classes/{classId}            role, title, joinedAt          ← 내 수업 목록(A4)
+users/{uid}/notes/{missId}               classId, memo, updatedAt       ← 메모, 본인만 읽음(A1·Q6)
 ```
 
 - 학생은 **익명 ID로만** 저장하고 이름은 남기지 않는다.
+- 초안에 있던 `misses.memo`, `questions.likeCount`는 두지 않는다(A1·A3).
 
-### 7.2 데이터 함수 (예시 — 개발 1주차에 윤수가 확정)
+### 7.2 데이터 함수 (정본은 `ARCHITECTURE.md` 4장 — Q14)
 
-`ClassService.joinClass(code)`, `ClassService.createClass(name)`, `ClassService.myClasses()`, `MissService.myMisses(classId)`, `MissService.saveMemo(id, memo)`
+`AuthService`, `ClassService`, `MissService`, `QuestionService` 네 가지. 예: `ClassService.createClass·joinClass·setSlide·endClass·watchMyClasses`, `MissService.recordMiss·updateMissSlide·saveMemo`, `QuestionService.postQuestion·setLike`.
 
 - 화면은 Firebase를 직접 부르지 않고 `services/`의 함수만 쓴다.
 - 함수가 준비되기 전에는 같은 모양의 **가짜 데이터**로 화면부터 완성한다.
@@ -338,7 +323,7 @@ classes/{classId}/questions/{questionId}
 | Q3 | Flutter 프로젝트 위치: 기존 `new_app/flutter_application_1`을 쓸지, 새로 만들지 | `new_app` 폴더 자체를 프로젝트 루트로 하고 새로 만듦(`docs/`·`AGENTS.md`와 `lib/`가 한 루트에 있게). 기존 템플릿은 카운터 예제뿐 | 팀 | **결정(2026-11-11):** `new_app`에 `missed_moment` 프로젝트 생성, 플랫폼 android · ios · web(web은 PC 브라우저 창 여러 개로 학생·교수를 동시에 띄워 보는 개발용). 기존 `flutter_application_1`은 분석·git에서 제외, 삭제 여부는 사용자 확인 대기 |
 | Q4 | git 저장소를 지금 시작할지, 원격(GitHub)을 쓸지 | 제안서 슬라이드 14: “GitHub 기능별 브랜치로 작업” | 팀 | **결정(2026-11-11):** 지금 `git init`(기본 브랜치 `main`). **원격(2026-11-21):** 비공개 저장소 https://github.com/Yoonsoooo/missed-moment 생성, `main`·기능 브랜치 푸시. 각자 자기 담당 파일을 자기 GitHub 계정으로 커밋하고 Pull Request로 합침(C4) — 안내 `docs/GIT_GUIDE.md`. 은재 초대는 윤수가 직접 |
 | Q5 | R1 해석: ① ‘1분 구간’이 고정 분(09:23:00~59)인지 누른 시점부터 60초인지 ② 30초 잠금이 풀린 뒤 같은 1분 안에 다시 누르면 개인 기록에는 남기고 집계에서만 빼는지 | **제안:** ① 고정 분(그래프 막대와 일치) ② 개인 기록은 남기고 집계에서는 제외 | 팀 | **결정(2026-11-11):** 제안대로 — 고정 분 구간, 같은 구간 재탭은 개인 기록만 남고 집계 제외 (`SCREEN_STATES.yaml` S5.same_minute_retap) |
-| Q6 | 메모 공개 범위: 메모를 `misses` 문서에 두면 교수님·다른 학생이 읽을 수 있는 구조가 됨 | **제안:** 메모는 본인만 읽는 개인 공간(예: `users/{uid}/notes`)에 분리하거나 보안 규칙으로 본인만 읽게 함 | 팀 | 미정 |
+| Q6 | 메모 공개 범위: 메모를 `misses` 문서에 두면 교수님·다른 학생이 읽을 수 있는 구조가 됨 | **제안:** 메모는 본인만 읽는 개인 공간(예: `users/{uid}/notes`)에 분리하거나 보안 규칙으로 본인만 읽게 함 | 팀 | **결정(2026-11-24, 단계 8):** 제안대로 — 메모는 `users/{uid}/notes/{missId}`에 두고 보안 규칙으로 본인만 읽고 씀(`ARCHITECTURE.md` 3·5장, DECISIONS A1) |
 | Q7 | “Firebase 키 하드코딩 금지” 문구: flutterfire가 만드는 `firebase_options.dart`의 클라이언트 키는 비밀이 아니고 보통 저장소에 포함함 | **제안:** DoD를 “보안 규칙 적용 + 서비스 계정 키 등 비밀 값은 저장소에 없음”으로 바꿈. 저장소를 공개할 경우에만 `firebase_options.dart` 제외 검토 | 팀 | **결정(2026-11-12):** 제안대로 — `firebase_options.dart`는 저장소에 넣음(클라이언트 식별자일 뿐 비밀 아님). 대신 Firestore 보안 규칙 적용이 필수이고, 서비스 계정 키 같은 진짜 비밀 값은 저장소에 두지 않음(11.2 환경 줄 반영) |
 | Q8 | 익명 로그인 실패 같은 `unauthorized` 상태 | 가이드의 상태 목록에 있으므로 `SCREEN_STATES.yaml`에 추가(단계 2) | 단계 2 | **결정(2026-11-11):** `SCREEN_STATES.yaml` G2.unauthorized · S1.unauthorized로 반영 |
 | Q9 | C4 “직접 구현”을 위해 은재 담당 코드를 어떻게 만들지 | **제안:** 충분한 설명 주석 + 은재가 직접 작성·수정해 볼 부분(TODO)을 남기고, 은재가 이해했는지 확인 후 진행 | 팀 | **결정(2026-11-12):** 은재 담당 코드(`lib/widgets`, S1~S3)도 AI가 초보용 주석을 달아 작성하고, 은재가 직접 고쳐 볼 작은 부분을 `// TODO(은재)`로 남김. 은재가 읽고 설명할 수 있는지 확인 후 진행 |
@@ -346,7 +331,7 @@ classes/{classId}/questions/{questionId}
 | Q11 | iOS 지원 범위: 개발 PC가 Windows라 iOS 빌드·실행이 불가능함. 통합 테스트(폰 4대)에 아이폰이 섞이면 설치가 안 됨 | Android 실기기로 테스트·시연하고 iOS는 “코드상 지원, 미검증”으로 둘지, Mac을 빌릴지. 폰이 모자라면 web 창을 학생 역할로 보탤 수 있음 | 팀 | 미정 |
 | Q12 | Firebase 프로젝트를 누구 계정으로 만들고 둘 다 접근할지 | 한 명이 만들고 다른 한 명을 구성원으로 초대 | 팀 | **결정(2026-11-12):** 윤수 계정으로 만들고 은재를 구성원으로 초대. **완료(2026-11-12):** 프로젝트 `missed-moment-ys1112` 생성(flutterfire configure — android·ios·web 앱 등록), 익명 로그인 사용, Firestore `asia-northeast3`(서울) 생성, 보안 규칙 배포. 은재 초대는 확인 못 함 |
 | Q13 | 수업 종료: 누가 어떻게 끝내는지(교수님 [수업 종료] 버튼?), 종료된 수업 코드 재사용 여부 | 상태 “종료된 수업”이 필요하므로 S8에 [수업 종료] 추가 — 구체안은 `IA.md` 9장 D2 | 단계 1 | **결정(2026-11-11):** S8 [수업 종료] → 확인 바텀시트 → 상태 `ended` → S9. 종료된 코드로는 새로 입장 불가 (`IA.md` D2) |
-| Q14 | 함수 이름 확정 (7.2) | 1주차에 윤수가 확정 | 최윤수 | **일부(2026-11-12):** 단계 7 가짜 저장소로 `lib/services/services.dart`에 모양을 정함 — `AuthService.signInAnonymously`, `ClassService.createClass·joinClass·watchClass·watchParticipantCount`, `MissService.recordMiss·watchMisses`. Firebase 구현 때 확정 |
+| Q14 | 함수 이름 확정 (7.2) | 1주차에 윤수가 확정 | 최윤수 | **일부(2026-11-12):** 단계 7 가짜 저장소로 `lib/services/services.dart`에 모양을 정함 — `AuthService.signInAnonymously`, `ClassService.createClass·joinClass·watchClass·watchParticipantCount`, `MissService.recordMiss·watchMisses`. Firebase 구현 때 확정. **최종안(2026-11-24, 단계 8):** `ARCHITECTURE.md` 4장 — `QuestionService` 추가, `setSlide·endClass·watchMyClasses·updateMissSlide·watchNotes·saveMemo·watchQuestions·postQuestion·setLike`. 윤수 확인 대기 |
 | Q15 | 다크 모드, 앱 아이콘, 교수 대시보드 프로젝터용 큰 화면(태블릿·가로) | `DESIGN.md` 13장. 현재 범위 밖 | 팀 | 미정 |
 | Q16 | 제안서 슬라이드 2의 설문 근거(“질문을 망설인 적이 있다” __%, __명) | 최종 발표·보고서 전에 설문 실시 여부와 시기 | 팀 | **결정(2026-11-13):** 응답 46명 중 37명(80%)이 “수업 중 질문을 망설인 적이 있다”, 9명은 없다 — 제안서 슬라이드 2와 발표 대본에 반영 |
 | Q17 | 사용성 테스트 인원(“지인 [__]명”) | 15분 모의 수업에 학생 역할 3명 이상 권장 | 팀 | 미정 |
@@ -360,6 +345,8 @@ classes/{classId}/questions/{questionId}
 | Q25 | 인원 문구 충돌: `SCREEN_STATES` S5.ready는 “N이 2 이상이면 ‘지금 N명이 함께 놓쳤어요’”, P5(확정)·DESIGN 7.2는 “누르기 전에는 숫자를 보여 주지 않음” | 우선순위(AGENTS 2.1)대로 **P5를 따름** — 이번 1분 구간에 내가 눌렀을 때만 문구 표시. 확정되면 S5.ready 문구를 고침 | 사용자 | 미정 |
 | Q26 | 리포트·대시보드 구간 슬라이드 동점 규칙(P9 “가장 많이 나온 번호”가 같을 때) | 단계 7에서 임시로 **작은 번호** 먼저(`miss_rules.dart`) | 팀 | 미정 |
 | Q27 | 안드로이드 실기기가 없음: 실기기 확인(DoD “실기기”, 단계 11)을 무엇으로 할지 | 웹 버전을 Firebase Hosting에 배포해 **여러 폰의 브라우저(아이폰 포함)**로 학생·교수를 나눠 접속. 안드로이드 앱 자체는 Android Studio 에뮬레이터로 확인. 폰 브라우저 결과를 “실기기 확인”으로 인정할지는 팀 결정 | 팀 | **일부 결정(2026-11-13):** 웹 배포함 — https://missed-moment-ys1112.web.app (사용자 요청). 실기기 인정 여부·에뮬레이터 확인은 미정 |
+| Q28 | 끊김 감지와 오프라인 쓰기 방식(G1 “끊김 감지 방식은 단계 8에서 정함”) | **단계 8 제안(`ARCHITECTURE.md` 6.2·6.3):** ① 새 패키지 없이 Firestore `isFromCache`로 끊김 감지(`watchOnline`) ② ‘놓쳤어요’·메모·공감·질문 쓰기는 서버 응답을 기다리지 않고 바로 반영, 같은 구간 확인은 받은 기록으로 계산 ③ 웹에서 오프라인 저장(persistence) 켜기(`main.dart` — 협의 파일) | 최윤수 | 미정 |
+| Q29 | 메모 최대 길이(S6) — 정본에 없음 | **제안:** 질문과 같은 200자(P2와 통일), 보안 규칙에서도 막음 | 팀 | 미정 |
 
 ## 13. 변경 기록
 
@@ -382,3 +369,4 @@ classes/{classId}/questions/{questionId}
 | 2026-11-13 | 0.2 | 기획 발표 준비: Q1 결정(팀07), Q16 진행 중 기록 |
 | 2026-11-13 | 0.2 | Q16 설문 결과 기록(46명 중 37명, 80%) |
 | 2026-11-21 | 0.2 | Q4 완료: 비공개 GitHub 저장소, 자기 계정 커밋·PR 방식 |
+| 2026-11-24 | 0.2 | 단계 8: 7.1·7.2를 `ARCHITECTURE.md` 요약으로 바꿈(users·notes·questions.likedBy). Q6 결정, Q14 최종안, Q28·Q29 추가. 1장 팀명·3.1 설문을 Q1·Q16 결정에 맞춤 |
