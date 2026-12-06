@@ -1,0 +1,223 @@
+// my_misses_screen_test.dart — 학생 수업 틀(탭) + S6 놓친 순간 목록 상태 테스트 (담당: 최윤수)
+// 근거: SCREEN_STATES.yaml S6 (success·empty·memo_editing·memo_saved·memo_error), S5.class_ended·leave_confirm
+// 가짜 저장소로 내 기록·다른 학생 기록·끊김·서버 거절을 흉내 낸다.
+
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:missed_moment/screens/in_class_screen.dart';
+import 'package:missed_moment/services/fake_backend.dart';
+import 'package:missed_moment/services/models.dart';
+import 'package:missed_moment/services/services.dart';
+import 'package:missed_moment/theme/app_theme.dart';
+import 'package:provider/provider.dart';
+
+/// 화면 전환·바텀시트 애니메이션이 끝날 만큼 시간을 흘린다(S5는 1초마다 다시 그려 pumpAndSettle이 끝나지 않음).
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  const me = 'me';
+  late FakeBackend backend;
+  late ClassRoom room;
+  final now = DateTime(2026, 12, 6, 9, 30);
+  final nav = GlobalKey<NavigatorState>();
+
+  setUp(() => backend = FakeBackend(latency: Duration.zero, random: Random(7), clock: () => now));
+
+  /// 첫 화면(S1 대신) 위에 학생 수업 틀을 띄운다 — 나가기 테스트에서 첫 화면으로 돌아오는지 보려고.
+  Future<void> openClass(WidgetTester tester) async {
+    room = (await tester.runAsync(() => backend.createClass(title: '자료구조', ownerId: 'prof')))!;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        Provider<ClassService>.value(value: backend),
+        Provider<MissService>.value(value: backend),
+        Provider<QuestionService>.value(value: backend),
+      ],
+      child: MaterialApp(
+        navigatorKey: nav,
+        theme: AppTheme.light,
+        home: const Scaffold(body: Text('첫 화면')),
+      ),
+    ));
+    nav.currentState!.push(MaterialPageRoute(
+      builder: (_) => InClassScreen(initialRoom: room, studentId: me, clock: () => now),
+    ));
+    await settle(tester);
+  }
+
+  /// [at]분 전에 [student]가 [slide]에서 놓쳤어요를 누른 기록.
+  Future<MissRecord> miss(WidgetTester tester, {String student = me, required int slide, required int minutesAgo}) async {
+    final result = await tester.runAsync(() => backend.recordMiss(
+          classId: room.id,
+          studentId: student,
+          slide: slide,
+          at: now.subtract(Duration(minutes: minutesAgo)),
+        ));
+    await settle(tester);
+    return result!.record;
+  }
+
+  Future<void> goMyMoments(WidgetTester tester) async {
+    await tester.tap(find.text('내 기록'));
+    await settle(tester);
+  }
+
+  Future<void> saveInSheet(WidgetTester tester, {String? memo, String? slide}) async {
+    if (memo != null) await tester.enterText(find.byType(TextField).at(0), memo);
+    if (slide != null) await tester.enterText(find.byType(TextField).at(1), slide);
+    await tester.tap(find.text('저장'));
+    await settle(tester);
+  }
+
+  testWidgets('탭 3개가 보이고 [내 기록]을 누르면 S6, 기록이 없으면 빈 상태 (S5.ready 탭, S6.empty)', (tester) async {
+    await openClass(tester);
+    expect(find.text('수업 중'), findsOneWidget);
+    expect(find.text('내 기록'), findsOneWidget);
+    expect(find.text('질문'), findsOneWidget);
+
+    await goMyMoments(tester);
+    expect(find.text('내가 놓친 순간'), findsOneWidget);
+    expect(find.text('아직 놓친 순간이 없어요'), findsOneWidget);
+    expect(find.text('수업 중에 놓치면 버튼을 눌러 보세요'), findsOneWidget);
+  });
+
+  testWidgets('내 기록만 오래된 것 먼저, 메모가 없으면 [메모 추가] (S6.success, P3)', (tester) async {
+    await openClass(tester);
+    await miss(tester, slide: 4, minutesAgo: 10);
+    await miss(tester, student: 'other', slide: 5, minutesAgo: 8);
+    await miss(tester, slide: 2, minutesAgo: 5);
+    await goMyMoments(tester);
+
+    expect(find.text('슬라이드 5'), findsNothing, reason: '다른 학생 기록은 보이지 않음');
+    final first = tester.getTopLeft(find.text('슬라이드 4')).dy;
+    final second = tester.getTopLeft(find.text('슬라이드 2')).dy;
+    expect(first, lessThan(second), reason: '09:20(슬라이드 4)이 09:25(슬라이드 2)보다 위');
+    expect(find.text('09:20'), findsOneWidget);
+    expect(find.text('메모 추가'), findsNWidgets(2));
+    expect(find.text('자료구조 · 2개'), findsOneWidget);
+  });
+
+  testWidgets('아직 못 보낸 기록은 ‘보내는 중’, 연결되면 사라짐 (S6.success)', (tester) async {
+    await openClass(tester);
+    backend.online = false;
+    await miss(tester, slide: 3, minutesAgo: 1);
+    await goMyMoments(tester);
+    expect(find.text('보내는 중'), findsOneWidget);
+
+    backend.online = true;
+    await settle(tester);
+    expect(find.text('보내는 중'), findsNothing);
+  });
+
+  testWidgets('메모 시트에서 메모를 저장하면 닫히고 토스트·‘메모 있음’ (S6.memo_editing, S6.memo_saved)', (tester) async {
+    await openClass(tester);
+    final r = await miss(tester, slide: 3, minutesAgo: 2);
+    await goMyMoments(tester);
+
+    await tester.tap(find.text('메모 추가'));
+    await settle(tester);
+    expect(find.text('슬라이드 3 · 09:28'), findsOneWidget, reason: '시트 제목');
+
+    await saveInSheet(tester, memo: '재귀 종료 조건');
+    expect(find.text('슬라이드 3 · 09:28'), findsNothing, reason: '시트가 닫힘');
+    expect(find.text('메모를 저장했어요'), findsOneWidget);
+    expect(find.text('09:28 · 메모 있음'), findsOneWidget);
+    final notes = await tester.runAsync(() => backend.watchNotes(uid: me, classId: room.id).first);
+    expect(notes![r.id]!.memo, '재귀 종료 조건');
+  });
+
+  testWidgets('슬라이드 번호를 고치면 목록과 저장소에 반영 (S6.memo_editing, A2)', (tester) async {
+    await openClass(tester);
+    final r = await miss(tester, slide: 3, minutesAgo: 2);
+    await goMyMoments(tester);
+    await tester.tap(find.text('메모 추가'));
+    await settle(tester);
+
+    await saveInSheet(tester, slide: '7');
+    expect(find.text('슬라이드 7'), findsOneWidget);
+    final all = await tester.runAsync(() => backend.watchMisses(room.id).first);
+    expect(all!.singleWhere((m) => m.id == r.id).slide, 7);
+  });
+
+  testWidgets('슬라이드 번호가 1~999 밖이면 시트 안에 오류, 쓴 내용 그대로 (S6.memo_error)', (tester) async {
+    await openClass(tester);
+    await miss(tester, slide: 3, minutesAgo: 2);
+    await goMyMoments(tester);
+    await tester.tap(find.text('메모 추가'));
+    await settle(tester);
+
+    await saveInSheet(tester, memo: '그래프 부분', slide: '0');
+    expect(find.text('슬라이드 번호는 $kMinSlide~$kMaxSlide예요'), findsOneWidget);
+    expect(find.text('슬라이드 3 · 09:28'), findsOneWidget, reason: '시트는 열린 채로');
+    expect(find.text('그래프 부분'), findsOneWidget, reason: '쓴 메모는 그대로');
+    final notes = await tester.runAsync(() => backend.watchNotes(uid: me, classId: room.id).first);
+    expect(notes, isEmpty, reason: '아무것도 저장되지 않음');
+  });
+
+  testWidgets('끊겨 있을 때 저장하면 ‘연결되면 저장돼요’ (S6.memo_saved 오프라인)', (tester) async {
+    await openClass(tester);
+    await miss(tester, slide: 3, minutesAgo: 2);
+    await goMyMoments(tester);
+    backend.online = false;
+    await settle(tester);
+
+    await tester.tap(find.text('메모 추가'));
+    await settle(tester);
+    await saveInSheet(tester, memo: '다시 보기');
+    expect(find.text('연결되면 저장돼요'), findsOneWidget);
+    expect(find.text('09:28 · 메모 있음'), findsOneWidget, reason: '기기에 먼저 반영');
+  });
+
+  testWidgets('서버가 나중에 거절하면 토스트로 알리고 메모는 되돌아감 (Q28 ②)', (tester) async {
+    await openClass(tester);
+    await miss(tester, slide: 3, minutesAgo: 2);
+    await goMyMoments(tester);
+    await tester.tap(find.text('메모 추가'));
+    await settle(tester);
+
+    // 끊긴 채로 저장해 두었다가, 다시 연결될 때 서버가 거절하는 순서(실제와 같은 순서 — 거절은 저장 토스트 뒤에 온다).
+    backend.online = false;
+    backend.rejectNextWrite = true;
+    await saveInSheet(tester, memo: '거절될 메모');
+    expect(find.text('09:28 · 메모 있음'), findsOneWidget, reason: '기기에 먼저 반영');
+    backend.online = true;
+    await settle(tester);
+    expect(find.text('저장하지 못했어요. 다시 시도해 주세요'), findsOneWidget);
+    expect(find.text('09:28 · 메모 있음'), findsNothing);
+  });
+
+  testWidgets('수업이 끝나면 ‘수업 중’ 탭이 사라지고 [내 기록 보기]로 S6 (S5.class_ended)', (tester) async {
+    await openClass(tester);
+    await tester.runAsync(() => backend.endClass(room.id));
+    await settle(tester);
+
+    expect(find.text('수업 중'), findsNothing);
+    expect(find.text('수업이 끝났어요'), findsOneWidget);
+    await tester.tap(find.text('내 기록 보기'));
+    await settle(tester);
+    expect(find.text('내가 놓친 순간'), findsOneWidget);
+  });
+
+  testWidgets('뒤로 가기 → 나가기 확인, [계속 있기]면 그대로, [나가기]면 첫 화면 (S5.leave_confirm)', (tester) async {
+    await openClass(tester);
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    expect(find.text('수업에서 나갈까요?'), findsOneWidget);
+    expect(find.text('기록은 그대로 남아요'), findsOneWidget);
+
+    await tester.tap(find.text('계속 있기'));
+    await settle(tester);
+    expect(find.byType(InClassScreen), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    await tester.tap(find.text('나가기'));
+    await settle(tester);
+    expect(find.text('첫 화면'), findsOneWidget);
+  });
+}
