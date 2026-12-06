@@ -11,9 +11,8 @@
 //   - 뒤로 가기는 확인 바텀시트 뒤 S1로(S8.leave_confirm, USER_FLOW 4장). 나가도 수업은 계속된다.
 // 상태 목록: SCREEN_STATES.yaml S8.
 //
-// TEMP(은재 위젯): 바텀시트 틀(DESIGN 7.10)과 오프라인 띠(DESIGN 7.14)는 은재 담당 공통 위젯인데 아직 없어서
-//   이 파일 안에 임시 위젯(_ConfirmSheet, _OfflineBand)으로 만들었다(2026-11-30 사용자 결정).
-//   은재가 lib/widgets에 만들면 그것으로 바꿔 끼우고 임시 위젯은 지운다.
+// 확인 바텀시트(DESIGN 7.10)와 오프라인 띠(DESIGN 7.14)는 은재 담당 공통 위젯 ConfirmSheet·OfflineBanner를 쓴다
+// (PR #9, 2026-12-06 — 그 전에 이 파일에 있던 임시 위젯을 바꿔 끼움).
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:async';
@@ -24,14 +23,15 @@ import 'package:provider/provider.dart';
 import '../services/miss_rules.dart';
 import '../services/models.dart';
 import '../services/services.dart';
-import '../theme/app_button_size.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/confirm_sheet.dart';
 import '../widgets/miss_chart.dart';
+import '../widgets/offline_banner.dart';
 import '../widgets/top_header.dart';
 import 'report_screen.dart';
 
@@ -69,6 +69,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 배너를 이미 띄운 구간 — 같은 구간에서는 한 번만 띄운다(S8.spike_banner).
   DateTime? _spikeShownMinute;
   Timer? _spikeTimer;
+
+  /// 종료 저장(endClass)을 기다리는 중인가. 이때는 바깥 누르기·뒤로 가기로 확인 시트가 닫히지 않게 한다 —
+  /// 닫혀 버리면 수업은 끝났는데 화면은 S8에 남는다(S8.ending).
+  bool _ending = false;
 
   final List<StreamSubscription<Object?>> _subs = [];
   Timer? _ticker;
@@ -161,13 +165,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 저장이 실패하면 바텀시트 안에 오류를 보여 주고 수업은 계속된다(S8.end_error).
   Future<void> _confirmEnd() async {
     final classes = context.read<ClassService>();
-    final ended = await _showConfirmSheet(
-      title: '수업을 종료할까요?',
-      message: '학생들은 더 기록할 수 없어요',
-      cancelLabel: '취소',
-      confirmLabel: '종료하기',
-      onConfirm: () => classes.endClass(_room.id),
-      errorMessage: '수업을 종료하지 못했어요. 다시 시도해 주세요',
+    final ended = await showModalBottomSheet<bool>(
+      context: context,
+      // 끌어서 닫기는 아래 PopScope를 거치지 않고 바로 닫혀서 끈다. 그러면 손잡이도 함께 숨는다(Flutter 기본 동작, DESIGN 7.10 예외).
+      enableDrag: false,
+      builder: (sheetContext) => PopScope(
+        // 바깥 누르기·뒤로 가기는 여기로 온다. 저장을 기다리는 중이 아닐 때만 ‘취소’처럼 닫는다.
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !_ending) Navigator.of(sheetContext).pop(false);
+        },
+        child: ConfirmSheet(
+          title: '수업을 종료할까요?',
+          message: '학생들은 더 기록할 수 없어요',
+          cancelLabel: '취소',
+          confirmLabel: '종료하기',
+          onConfirm: () async {
+            _ending = true;
+            try {
+              await classes.endClass(_room.id);
+            } finally {
+              _ending = false;
+            }
+          },
+          errorMessage: '수업을 종료하지 못했어요. 다시 시도해 주세요',
+        ),
+      ),
     );
     if (ended != true || !mounted) return;
     Navigator.of(context).pushReplacement(
@@ -176,37 +199,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 뒤로 가기 → 확인 바텀시트(S8.leave_confirm) → S1. 나가도 수업은 종료되지 않는다.
+  /// 기다리는 일이 없으니 바깥 누르기·끌기로 닫아도 된다(‘계속 있기’와 같음).
   Future<void> _confirmLeave() async {
-    final leave = await _showConfirmSheet(
-      title: '대시보드에서 나갈까요?',
-      message: '수업은 종료되지 않아요',
-      cancelLabel: '계속 있기',
-      confirmLabel: '나가기',
+    // 바탕색·윗모서리 28·손잡이 36×4는 앱 테마(AppTheme.bottomSheetTheme)가 이미 정해 둔다.
+    final leave = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (_) => const ConfirmSheet(
+        title: '대시보드에서 나갈까요?',
+        message: '수업은 종료되지 않아요',
+        cancelLabel: '계속 있기',
+        confirmLabel: '나가기',
+      ),
     );
     if (leave != true || !mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
-  }
-
-  Future<bool?> _showConfirmSheet({
-    required String title,
-    required String message,
-    required String cancelLabel,
-    required String confirmLabel,
-    Future<void> Function()? onConfirm,
-    String? errorMessage,
-  }) {
-    // 바탕색·윗모서리 28·손잡이 36×4는 앱 테마(AppTheme.bottomSheetTheme)가 이미 정해 둔다.
-    return showModalBottomSheet<bool>(
-      context: context,
-      builder: (_) => _ConfirmSheet(
-        title: title,
-        message: message,
-        cancelLabel: cancelLabel,
-        confirmLabel: confirmLabel,
-        onConfirm: onConfirm,
-        errorMessage: errorMessage,
-      ),
-    );
   }
 
   @override
@@ -242,7 +248,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_showOffline) const _OfflineBand(),
+            OfflineBanner(visible: _showOffline),
             // 머리까지 함께 스크롤 — 화면이 낮거나 글씨가 커도 넘치지 않게(N6).
             Expanded(
               child: SingleChildScrollView(
@@ -434,131 +440,6 @@ class _SpikeBanner extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// TEMP(은재 위젯): 오프라인 띠(DESIGN 7.14) — 높이 32, 남색 바탕, 흰 caption. 은재 `OfflineBanner`가 생기면 바꿈.
-class _OfflineBand extends StatelessWidget {
-  const _OfflineBand();
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        height: AppSpacing.s32,
-        color: AppColors.ink,
-        alignment: Alignment.center,
-        child: Text('인터넷 연결이 끊겼어요', style: AppText.caption.copyWith(color: AppColors.onBlockInk)),
-      ),
-    );
-  }
-}
-
-/// TEMP(은재 위젯): 확인 바텀시트(DESIGN 7.10) — 제목 title2, 하단 large 이중 버튼(손잡이·모서리는 테마).
-/// 은재 바텀시트 틀이 생기면 바꿈.
-/// [onConfirm]이 있으면 누른 뒤 그 일을 기다리며 버튼에 점 3개 로딩(S8.ending),
-/// 실패하면 [errorMessage]를 시트 안에 보여 주고 그대로 둔다(S8.end_error). 성공하거나 [onConfirm]이 없으면 true로 닫힌다.
-class _ConfirmSheet extends StatefulWidget {
-  const _ConfirmSheet({
-    required this.title,
-    required this.message,
-    required this.cancelLabel,
-    required this.confirmLabel,
-    this.onConfirm,
-    this.errorMessage,
-  });
-
-  final String title;
-  final String message;
-  final String cancelLabel;
-  final String confirmLabel;
-  final Future<void> Function()? onConfirm;
-  final String? errorMessage;
-
-  @override
-  State<_ConfirmSheet> createState() => _ConfirmSheetState();
-}
-
-class _ConfirmSheetState extends State<_ConfirmSheet> {
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _confirm() async {
-    final action = widget.onConfirm;
-    if (action == null) {
-      Navigator.of(context).pop(true);
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await action();
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = widget.errorMessage;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppLayout.screenPaddingX,
-          0,
-          AppLayout.screenPaddingX,
-          AppLayout.bottomCtaMargin,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.title, style: AppText.title2.copyWith(color: AppColors.ink)),
-            const SizedBox(height: AppSpacing.s8),
-            Text(widget.message, style: AppText.body2.copyWith(color: AppColors.inkSecondary)),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.s12),
-              Semantics(
-                liveRegion: true,
-                child: Text(_error!, style: AppText.body2.copyWith(color: AppColors.danger)),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.s24),
-            Row(
-              children: [
-                Expanded(
-                  child: AppButton(
-                    label: widget.cancelLabel,
-                    size: AppButtonSize.large,
-                    variant: AppButtonVariant.weak,
-                    expand: true,
-                    onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-                  ),
-                ),
-                const SizedBox(width: AppLayout.dualButtonGap),
-                Expanded(
-                  child: AppButton(
-                    label: widget.confirmLabel,
-                    size: AppButtonSize.large,
-                    expand: true,
-                    loading: _busy,
-                    onPressed: _confirm,
-                  ),
-                ),
-              ],
-            ),
-          ],
         ),
       ),
     );
