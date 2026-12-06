@@ -1,11 +1,20 @@
 // ─────────────────────────────────────────────────────────────
-// in_class_screen.dart — S5 수업 중 화면 (담당: 최윤수)
+// in_class_screen.dart — 학생 수업 틀 + S5 수업 중 화면 (담당: 최윤수)
 //
-// 학생이 ‘놓쳤어요’를 누르는 화면(PRD F4).
+// 학생이 수업에 들어오면(S2) 이 화면이 열린다. 아래 탭 3개로 S5·S6·S7을 오간다(IA D1, DESIGN 7.13).
+//   - 틀이 하는 일: 수업 정보 구독(슬라이드·상태), 끊김 띠(G1), 뒤로 가기 확인(S5.leave_confirm), 탭 바.
+//     S2(은재 담당)가 이미 InClassScreen을 열고 있어서, 입구 이름을 바꾸지 않고 틀을 이 파일에 둔다.
+//   - 탭 화면은 IndexedStack으로 겹쳐 두어 탭을 바꿔도 상태(쿨다운·스크롤)가 유지된다.
+//   - 수업이 끝나면 ‘수업 중’ 탭이 사라지고 2개만 남는다(S5.class_ended).
+//
+// S5(이 파일의 _MissTab): 학생이 ‘놓쳤어요’를 누르는 화면(PRD F4).
 //   - 누르면 햅틱 한 번 + 시각·현재 슬라이드로 기록(R2) → 30초 잠김(R1, kMissCooldown).
 //   - 버튼 아래 인원 문구는 P5 규칙(miss_rules.dart countMessage).
 //   - 교수님이 슬라이드를 넘기면 머리의 슬라이드 번호가 실시간으로 바뀐다(R3, watchClass).
-// Vertical Slice 범위: S5.ready·recorded·cooldown. 하단 탭(D1)·오프라인 대기·나가기 확인은 단계 9.
+// S6은 my_misses_screen.dart. S7은 다음 작업(지금은 TEMP 빈 틀).
+//
+// TEMP(은재 위젯): 하단 탭 바(ClassTabBar, DESIGN 7.13)는 은재 담당 공통 위젯인데 아직 없어서
+//   이 파일 안에 임시 위젯(_TabBarTemp)으로 만들었다(2026-12-06 사용자 결정). 은재 위젯이 생기면 바꿔 끼운다.
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:async';
@@ -17,13 +26,21 @@ import 'package:provider/provider.dart';
 import '../services/miss_rules.dart';
 import '../services/models.dart';
 import '../services/services.dart';
+import '../theme/app_button_size.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
+import '../widgets/app_button.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/confirm_sheet.dart';
 import '../widgets/miss_button.dart';
+import '../widgets/offline_banner.dart';
 import '../widgets/top_header.dart';
+import 'my_misses_screen.dart';
+
+/// 학생 수업 안의 탭 3개(DESIGN 7.13).
+enum StudentTab { inClass, myMoments, questions }
 
 class InClassScreen extends StatefulWidget {
   const InClassScreen({super.key, required this.initialRoom, required this.studentId, this.clock = DateTime.now});
@@ -40,27 +57,22 @@ class InClassScreen extends StatefulWidget {
 }
 
 class _InClassScreenState extends State<InClassScreen> {
-  /// 남은 초·분 구간이 바뀌는 걸 화면에 반영하려고 1초마다 다시 그린다.
-  static const Duration _tick = Duration(seconds: 1);
-
   late ClassRoom _room = widget.initialRoom;
-  List<MissRecord> _records = const [];
+  StudentTab _tab = StudentTab.inClass;
 
-  /// 이 시각까지 버튼이 잠긴다(R1). null이면 잠기지 않음.
-  DateTime? _cooldownUntil;
+  /// 서버와 연결돼 있는가(watchOnline). 끊김 띠는 [kOfflineGrace]만큼 이어질 때만 띄운다(S8과 같은 규칙).
+  bool _online = true;
+  bool _showOffline = false;
+  Timer? _offlineTimer;
 
   final List<StreamSubscription<Object?>> _subs = [];
-  Timer? _ticker;
 
   @override
   void initState() {
     super.initState();
     final classes = context.read<ClassService>();
-    final misses = context.read<MissService>();
-    // 실시간 구독: 수업(슬라이드·상태)과 이 수업의 모든 기록. 화면이 사라지면 dispose에서 끊는다.
     _subs.add(classes.watchClass(_room.id).listen((r) => setState(() => _room = r)));
-    _subs.add(misses.watchMisses(_room.id).listen((list) => setState(() => _records = list)));
-    _ticker = Timer.periodic(_tick, (_) => setState(() {}));
+    _subs.add(classes.watchOnline(_room.id).listen(_onOnline));
   }
 
   @override
@@ -68,6 +80,124 @@ class _InClassScreenState extends State<InClassScreen> {
     for (final s in _subs) {
       s.cancel();
     }
+    _offlineTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onOnline(bool online) {
+    _offlineTimer?.cancel();
+    setState(() {
+      _online = online;
+      if (online) _showOffline = false;
+    });
+    if (!online) {
+      _offlineTimer = Timer(kOfflineGrace, () {
+        if (mounted && !_online) setState(() => _showOffline = true);
+      });
+    }
+  }
+
+  void _select(StudentTab tab) => setState(() => _tab = tab);
+
+  /// 뒤로 가기 → 확인 바텀시트(S5.leave_confirm) → S1. 기록은 그대로 남는다(USER_FLOW 4장).
+  Future<void> _confirmLeave() async {
+    final leave = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (_) => const ConfirmSheet(
+        title: '수업에서 나갈까요?',
+        message: '기록은 그대로 남아요',
+        cancelLabel: '계속 있기',
+        confirmLabel: '나가기',
+      ),
+    );
+    if (leave != true || !mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ended = _room.status == ClassStatus.ended;
+    // 수업이 끝나면 ‘수업 중’ 탭을 뺀다. 지금 S5를 보고 있었다면 S5는 그대로 두고(‘수업이 끝났어요’ + [내 기록 보기]),
+    // 탭 바에서는 아무 탭도 선택되지 않은 채로 보인다(S5.class_ended).
+    final tabs = [
+      if (!ended) StudentTab.inClass,
+      StudentTab.myMoments,
+      StudentTab.questions,
+    ];
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
+        // S5·S6은 학생 블록 색, S7은 블록 없음(DESIGN 8장).
+        appBar: AppBar(backgroundColor: _tab == StudentTab.questions ? null : AppColors.blockStudent),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OfflineBanner(visible: _showOffline),
+            Expanded(
+              child: IndexedStack(
+                index: _tab.index,
+                children: [
+                  _MissTab(
+                    room: _room,
+                    studentId: widget.studentId,
+                    clock: widget.clock,
+                    onShowMyMoments: () => _select(StudentTab.myMoments),
+                  ),
+                  MyMissesScreen(room: _room, studentId: widget.studentId, online: _online),
+                  const _QuestionsTemp(),
+                ],
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: _TabBarTemp(tabs: tabs, selected: _tab, onSelect: _select),
+      ),
+    );
+  }
+}
+
+/// S5 수업 중 탭: 가운데 [놓쳤어요] + 아래 인원 문구.
+class _MissTab extends StatefulWidget {
+  const _MissTab({required this.room, required this.studentId, required this.clock, required this.onShowMyMoments});
+
+  final ClassRoom room;
+  final String studentId;
+  final DateTime Function() clock;
+
+  /// 수업이 끝났을 때 [내 기록 보기]를 누르면 S6 탭으로.
+  final VoidCallback onShowMyMoments;
+
+  @override
+  State<_MissTab> createState() => _MissTabState();
+}
+
+class _MissTabState extends State<_MissTab> {
+  /// 남은 초·분 구간이 바뀌는 걸 화면에 반영하려고 1초마다 다시 그린다.
+  static const Duration _tick = Duration(seconds: 1);
+
+  List<MissRecord> _records = const [];
+
+  /// 이 시각까지 버튼이 잠긴다(R1). null이면 잠기지 않음.
+  DateTime? _cooldownUntil;
+
+  StreamSubscription<List<MissRecord>>? _sub;
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    // 이 수업의 모든 기록을 실시간으로 받는다(인원 문구용). 화면이 사라지면 dispose에서 끊는다.
+    _sub = context.read<MissService>().watchMisses(widget.room.id).listen((list) => setState(() => _records = list));
+    _ticker = Timer.periodic(_tick, (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
     _ticker?.cancel();
     super.dispose();
   }
@@ -79,9 +209,9 @@ class _InClassScreenState extends State<InClassScreen> {
     setState(() => _cooldownUntil = now.add(kMissCooldown));
     try {
       final result = await context.read<MissService>().recordMiss(
-            classId: _room.id,
+            classId: widget.room.id,
             studentId: widget.studentId,
-            slide: _room.currentSlide, // 교수님이 넘긴 현재 슬라이드(R3)
+            slide: widget.room.currentSlide, // 교수님이 넘긴 현재 슬라이드(R3)
             at: now,
           );
       // 서버 응답은 기다리지 않는다(ARCHITECTURE 6.2, Q28 ②) — 끊겨 있어도 바로 ‘기록됨’.
@@ -100,11 +230,12 @@ class _InClassScreenState extends State<InClassScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final room = widget.room;
     final now = widget.clock();
     final minute = minuteOf(now);
     final left = _cooldownUntil?.difference(now) ?? Duration.zero;
     final inCooldown = left > Duration.zero;
-    final ended = _room.status == ClassStatus.ended;
+    final ended = room.status == ClassStatus.ended;
 
     final state = ended
         ? MissButtonState.ended
@@ -112,10 +243,10 @@ class _InClassScreenState extends State<InClassScreen> {
     // 남은 초는 올림(29.2초 → 30초). 0초가 보이는 순간 없이 바로 ready로 돌아간다.
     final secondsLeft = (left.inMilliseconds / 1000).ceil();
 
-    // P5: 이번 1분 구간에 내가 눌렀을 때만 인원 문구를 보여 준다.
+    // P5: 이번 1분 구간에 내가 눌렀을 때만 인원 문구를 보여 준다. 끝난 수업에서는 보이지 않는다.
     final iPressed = _records.any((r) => r.studentId == widget.studentId && minuteOf(r.createdAt) == minute);
     final studentsNow = studentsInMinute(_records, minute);
-    final message = countMessage(studentsNow: studentsNow, iPressedThisMinute: iPressed);
+    final message = ended ? null : countMessage(studentsNow: studentsNow, iPressedThisMinute: iPressed);
 
     final semantics = switch (state) {
       MissButtonState.cooldown => '기록됨, $secondsLeft초 후 다시 누를 수 있어요',
@@ -123,45 +254,52 @@ class _InClassScreenState extends State<InClassScreen> {
       MissButtonState.ready => message == null ? '놓쳤어요' : '놓쳤어요. $message',
     };
 
-    return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.blockStudent),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 얇은 머리: 수업명 + 슬라이드 번호만(DESIGN 8장).
-          TopHeader(
-            compact: true,
-            blockColor: AppColors.blockStudent,
-            eyebrow: '학생 모드',
-            title: '${_room.title} · 슬라이드 ${_room.currentSlide}',
-          ),
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppLayout.screenPaddingX),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    MissButton(
-                      state: state,
-                      onPressed: _press,
-                      cooldownLeft: inCooldown ? left.inMilliseconds / kMissCooldown.inMilliseconds : 0,
-                      secondsLeft: secondsLeft,
-                      semanticsLabel: semantics,
-                    ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 얇은 머리: 수업명 + 슬라이드 번호만(DESIGN 8장).
+        TopHeader(
+          compact: true,
+          blockColor: AppColors.blockStudent,
+          eyebrow: '학생 모드',
+          title: '${room.title} · 슬라이드 ${room.currentSlide}',
+        ),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppLayout.screenPaddingX),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MissButton(
+                    state: state,
+                    onPressed: _press,
+                    cooldownLeft: inCooldown ? left.inMilliseconds / kMissCooldown.inMilliseconds : 0,
+                    secondsLeft: secondsLeft,
+                    semanticsLabel: semantics,
+                  ),
+                  const SizedBox(height: AppSpacing.s16),
+                  // 숫자가 바뀌면 부드럽게 바뀐다(DESIGN 7.2). 동작 줄이기면 바로 바뀐다.
+                  AnimatedSwitcher(
+                    duration: MediaQuery.of(context).disableAnimations ? Duration.zero : AppMotion.countChange,
+                    child: _CountMessage(key: ValueKey(message), message: message, students: studentsNow),
+                  ),
+                  // S5.class_ended: 버튼 자리에 ‘수업이 끝났어요’(MissButton) + [내 기록 보기].
+                  if (ended) ...[
                     const SizedBox(height: AppSpacing.s16),
-                    // 숫자가 바뀌면 부드럽게 바뀐다(DESIGN 7.2). 동작 줄이기면 바로 바뀐다.
-                    AnimatedSwitcher(
-                      duration: MediaQuery.of(context).disableAnimations ? Duration.zero : AppMotion.countChange,
-                      child: _CountMessage(key: ValueKey(message), message: message, students: studentsNow),
+                    AppButton(
+                      label: '내 기록 보기',
+                      size: AppButtonSize.medium,
+                      variant: AppButtonVariant.weak,
+                      onPressed: widget.onShowMyMoments,
                     ),
                   ],
-                ),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -186,6 +324,95 @@ class _CountMessage extends StatelessWidget {
       ]),
       semanticsLabel: m,
       textAlign: TextAlign.center,
+    );
+  }
+}
+
+/// TEMP: S7 질문 게시판 자리. 다음 작업(ARCHITECTURE 9장 3번 두 번째 PR)에서 questions_screen.dart로 바꾼다.
+class _QuestionsTemp extends StatelessWidget {
+  const _QuestionsTemp();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text('질문 게시판은 준비 중이에요', style: AppText.body1.copyWith(color: AppColors.inkSecondary)),
+    );
+  }
+}
+
+/// TEMP(은재 위젯): 하단 탭 바(DESIGN 7.13). 은재 `ClassTabBar`가 생기면 바꿈.
+/// 높이 56 이상 + 아래 SafeArea, 흰 바탕, 위쪽 1px 선, 그림자 없음.
+/// 선택 = ink + 600, 비선택 = ink-secondary. 주황은 쓰지 않음(주황은 행동에만).
+class _TabBarTemp extends StatelessWidget {
+  const _TabBarTemp({required this.tabs, required this.selected, required this.onSelect});
+
+  /// DESIGN 7.13: 탭 바 높이 56. 글씨가 커지면 넘치지 않게 ‘최소’ 높이로 둔다.
+  static const double _minHeight = 56;
+
+  final List<StudentTab> tabs;
+  final StudentTab selected;
+  final ValueChanged<StudentTab> onSelect;
+
+  static (String, IconData) _look(StudentTab tab) => switch (tab) {
+        StudentTab.inClass => ('수업 중', Icons.touch_app_outlined),
+        StudentTab.myMoments => ('내 기록', Icons.bookmark_border),
+        StudentTab.questions => ('질문', Icons.forum_outlined),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.hairline, width: AppSize.borderThin)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _minHeight),
+          child: Row(
+            children: [
+              for (final tab in tabs)
+                Expanded(child: _tabItem(tab)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tabItem(StudentTab tab) {
+    final (label, icon) = _look(tab);
+    final isSelected = tab == selected;
+    final color = isSelected ? AppColors.ink : AppColors.inkSecondary;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: '$label 탭',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => onSelect(tab),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSize.minTouchTarget),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: AppSpacing.s24, color: color),
+                Text(
+                  label,
+                  style: AppText.caption.copyWith(
+                    color: color,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
