@@ -31,7 +31,8 @@ void main() {
 
   /// 첫 화면(S1 대신) 위에 S8을 띄운다 — 뒤로 가기 테스트에서 첫 화면으로 돌아오는지 보려고.
   Future<void> openDashboard(WidgetTester tester) async {
-    room = await backend.createClass(title: '자료구조', ownerId: 'prof');
+    // runAsync: 가짜 저장소에 지연(latency)을 준 테스트에서도 수업 만들기가 실제 시간으로 끝나게.
+    room = (await tester.runAsync(() => backend.createClass(title: '자료구조', ownerId: 'prof')))!;
     await tester.pumpWidget(MultiProvider(
       providers: [
         Provider<ClassService>.value(value: backend),
@@ -151,6 +152,35 @@ void main() {
     await tester.tap(find.text('종료하기'));
     await settle(tester);
     expect((await stored(tester))!.status, ClassStatus.ended);
+    expect(find.text('수업이 끝났어요'), findsOneWidget);
+    expect(find.byType(DashboardScreen), findsNothing);
+  });
+
+  testWidgets('종료 확인 시트: 평소엔 바깥을 누르면 닫히고, 저장 중엔 바깥·뒤로 가기로 닫히지 않는다 (S8.ending)', (tester) async {
+    backend = FakeBackend(latency: const Duration(seconds: 2), random: Random(5), clock: () => now);
+    await openDashboard(tester);
+
+    // 평소: 바깥(어두운 막)을 누르면 [취소]처럼 닫힌다.
+    await tester.tap(find.text('수업 종료'));
+    await settle(tester);
+    await tester.tapAt(const Offset(10, 10));
+    await settle(tester);
+    expect(find.text('수업을 종료할까요?'), findsNothing);
+
+    // 저장 중: 바깥을 누르거나 뒤로 가기를 해도 시트가 그대로다.
+    await tester.tap(find.text('수업 종료'));
+    await settle(tester);
+    await tester.tap(find.text('종료하기'));
+    await tester.pump();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('수업을 종료할까요?'), findsOneWidget, reason: '저장을 기다리는 동안 시트는 닫히지 않음');
+
+    // 저장이 끝나면 S9로 넘어간다.
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
     expect(find.text('수업이 끝났어요'), findsOneWidget);
     expect(find.byType(DashboardScreen), findsNothing);
   });
