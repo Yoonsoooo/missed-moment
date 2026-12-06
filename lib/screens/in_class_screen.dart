@@ -11,7 +11,7 @@
 //   - 누르면 햅틱 한 번 + 시각·현재 슬라이드로 기록(R2) → 30초 잠김(R1, kMissCooldown).
 //   - 버튼 아래 인원 문구는 P5 규칙(miss_rules.dart countMessage).
 //   - 교수님이 슬라이드를 넘기면 머리의 슬라이드 번호가 실시간으로 바뀐다(R3, watchClass).
-// S6은 my_misses_screen.dart. S7은 다음 작업(지금은 TEMP 빈 틀).
+// S6은 my_misses_screen.dart, S7은 question_board_screen.dart.
 //
 // TEMP(은재 위젯): 하단 탭 바(ClassTabBar, DESIGN 7.13)는 은재 담당 공통 위젯인데 아직 없어서
 //   이 파일 안에 임시 위젯(_TabBarTemp)으로 만들었다(2026-12-06 사용자 결정). 은재 위젯이 생기면 바꿔 끼운다.
@@ -36,8 +36,10 @@ import '../widgets/app_toast.dart';
 import '../widgets/confirm_sheet.dart';
 import '../widgets/miss_button.dart';
 import '../widgets/offline_banner.dart';
+import '../widgets/question_sheet.dart';
 import '../widgets/top_header.dart';
 import 'my_misses_screen.dart';
+import 'question_board_screen.dart';
 
 /// 학생 수업 안의 탭 3개(DESIGN 7.13).
 enum StudentTab { inClass, myMoments, questions }
@@ -114,6 +116,40 @@ class _InClassScreenState extends State<InClassScreen> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
+  /// 탭별 하단 CTA(xlarge, DESIGN 8장). S5는 없음(버튼이 곧 CTA).
+  /// 끝난 수업이면 새 질문을 남길 수 없다 — S7은 안내 문구, S6은 버튼을 숨긴다(S7.class_ended).
+  Widget? _bottomCta(bool ended) {
+    final Widget? child = switch (_tab) {
+      StudentTab.inClass => null,
+      StudentTab.myMoments => ended ? null : _askButton('질문 남기기'),
+      StudentTab.questions => ended
+          ? Text(
+              '수업이 끝나 새 질문은 남길 수 없어요',
+              style: AppText.body2.copyWith(color: AppColors.inkSecondary),
+              textAlign: TextAlign.center,
+            )
+          : _askButton('질문 쓰기'),
+    };
+    if (child == null) return null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppLayout.bottomCtaMargin,
+        AppSpacing.s8,
+        AppLayout.bottomCtaMargin,
+        AppLayout.bottomCtaMargin,
+      ),
+      child: child,
+    );
+  }
+
+  /// S6 [질문 남기기]와 S7 [질문 쓰기]는 같은 질문 시트를 연다(IA D5).
+  Widget _askButton(String label) => AppButton(
+        label: label,
+        size: AppButtonSize.xlarge,
+        expand: true,
+        onPressed: () => openQuestionSheet(context, classId: _room.id, authorId: widget.studentId),
+      );
+
   @override
   Widget build(BuildContext context) {
     final ended = _room.status == ClassStatus.ended;
@@ -148,13 +184,22 @@ class _InClassScreenState extends State<InClassScreen> {
                     onShowMyMoments: () => _select(StudentTab.myMoments),
                   ),
                   MyMissesScreen(room: _room, studentId: widget.studentId, online: _online),
-                  const _QuestionsTemp(),
+                  QuestionBoardScreen(room: _room, studentId: widget.studentId),
                 ],
               ),
             ),
           ],
         ),
-        bottomNavigationBar: _TabBarTemp(tabs: tabs, selected: _tab, onSelect: _select),
+        // 탭 바 바로 위에 탭별 하단 CTA(S6 [질문 남기기], S7 [질문 쓰기]). bottomNavigationBar 안에 두어야
+        // 토스트가 CTA를 가리지 않고 그 위에 뜬다(DESIGN 7.10 ‘하단 CTA 위 16’).
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ?_bottomCta(ended),
+            _TabBarTemp(tabs: tabs, selected: _tab, onSelect: _select),
+          ],
+        ),
       ),
     );
   }
@@ -328,18 +373,6 @@ class _CountMessage extends StatelessWidget {
   }
 }
 
-/// TEMP: S7 질문 게시판 자리. 다음 작업(ARCHITECTURE 9장 3번 두 번째 PR)에서 questions_screen.dart로 바꾼다.
-class _QuestionsTemp extends StatelessWidget {
-  const _QuestionsTemp();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Text('질문 게시판은 준비 중이에요', style: AppText.body1.copyWith(color: AppColors.inkSecondary)),
-    );
-  }
-}
-
 /// TEMP(은재 위젯): 하단 탭 바(DESIGN 7.13). 은재 `ClassTabBar`가 생기면 바꿈.
 /// 높이 56 이상 + 아래 SafeArea, 흰 바탕, 위쪽 1px 선, 그림자 없음.
 /// 선택 = ink + 600, 비선택 = ink-secondary. 주황은 쓰지 않음(주황은 행동에만).
@@ -386,6 +419,7 @@ class _TabBarTemp extends StatelessWidget {
     final isSelected = tab == selected;
     final color = isSelected ? AppColors.ink : AppColors.inkSecondary;
     return Semantics(
+      container: true,
       button: true,
       selected: isSelected,
       label: '$label 탭',

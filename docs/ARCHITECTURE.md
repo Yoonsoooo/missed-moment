@@ -48,7 +48,7 @@
 | `lib/widgets/` | 은재 | `Pressable`, `AppButton`, `AppTextField`, `CodeInput`, `TopHeader`, `AppToast` | `ListRow`, `ClassTabBar`, `Badge`, `InfoCard`, 바텀시트 틀, 빈 상태·스켈레톤, `OfflineBanner` (은재\_할일 5단계) |
 | `lib/widgets/miss_button.dart`, `miss_chart.dart` | 윤수(임시, Q24) | ‘놓쳤어요’ 버튼, 1분 막대그래프 | `memo_sheet`(S6 메모)·`question_sheet`(S6·S7 질문) — 윤수 화면에서만 쓰는 시트라 윤수 담당(2026-12-06 결정) |
 | `lib/screens/` S1~S3 | 은재 | `role_select_screen`, `join_class_screen`, `create_class_screen` | 남은 상태(은재\_할일 4단계). S2·S3 성공 시 ‘내 목록’ 기록은 서비스가 함께 처리하므로 화면 코드는 그대로 |
-| `lib/screens/` S4~S9 | 윤수 | `in_class_screen`(S5), `dashboard_screen`(S8) | `my_classes_screen`(S4), S5·S6·S7 하단 탭 틀(D1 — S2가 이미 여는 `in_class_screen` 안에 둠, 9장 3번), `my_misses_screen`(S6), `question_board_screen`(S7), `report_screen`(S9) |
+| `lib/screens/` S4~S9 | 윤수 | `in_class_screen`(S5), `dashboard_screen`(S8) | `my_classes_screen`(S4), S5·S6·S7 하단 탭 틀(D1 — S2가 이미 여는 `in_class_screen` 안에 둠, 9장 3번), `my_misses_screen`(S6), `question_board_screen`(S7), `temp_widgets`(은재 위젯이 생길 때까지 S6·S7이 같이 쓰는 임시 위젯 — 생기면 통째로 지움), `report_screen`(S9) |
 | `lib/services/` | 윤수 | 위 1장 그림의 5개 파일 | 함수 추가(4장), 모델 추가(3.3) |
 | `firestore.rules` | 윤수 | `classes`·`participants`·`misses` 규칙 | `users`·`questions` 규칙, `misses` 슬라이드 고치기(5장) |
 | `firestore.indexes.json` | 윤수 | 비어 있음 | 비워 둠 — 4.4 참고 |
@@ -267,6 +267,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 2. **S8 완성** — 슬라이드 넘기기·수업 종료·급증 배너·끊김 (바텀시트 틀 필요 → 은재와 순서 맞춤). **완료(2026-11-30)**: 바텀시트·오프라인 띠는 처음에 S8 파일 안 임시 위젯으로 만들었다가, 은재 `ConfirmSheet`·`OfflineBanner`(PR #9)로 바꿔 끼웠다(2026-12-06). 종료 저장을 기다리는 동안에는 바깥 누르기·뒤로 가기·끌기로 시트가 닫히지 않는다. 종료 뒤 S9는 빈 틀(`report_screen.dart`, TEMP)로 이동 흐름만 먼저 완성 — 내용은 4번에서. S8.loading 스켈레톤(recommended)은 아직
 3. **학생 탭 틀 + S6·S7** — `ClassTabBar`·`ListRow`·바텀시트 필요. PR 두 개로 나눔(2026-12-06 사용자 결정): ① 탭 틀 + S6, ② S7.
    - **① 완료(2026-12-06)**: 탭 틀은 따로 `student_class_shell`을 만들지 않고 `in_class_screen.dart`(입구 `InClassScreen`) 안에 뒀다 — S2(은재 담당)가 이미 `InClassScreen`을 열고 있어 은재 파일을 고치지 않으려고. 틀이 수업 구독·끊김 띠·나가기 확인(S5.leave_confirm)·탭 바를 맡고, 탭 화면은 `IndexedStack`으로 겹쳐 상태를 유지한다. 수업이 끝나면 ‘수업 중’ 탭을 뺀다(S5.class_ended). S6은 `my_misses_screen.dart` + `lib/widgets/memo_sheet.dart`(윤수). `ClassTabBar`·`ListRow`·`Badge`·빈 상태·스켈레톤은 은재 위젯이 생길 때까지 화면 안 임시 위젯(`TEMP(은재 위젯)`). S6 [질문 남기기]는 ②에서 붙인다.
+   - **② 완료(2026-12-06)**: S7 `question_board_screen.dart`(최신 순 카드·공감 칩·빈 상태·끝난 수업 안내) + `lib/widgets/question_sheet.dart`(윤수, `openQuestionSheet`를 S6·S7이 같이 부름, D5). 공감은 기다리지 않고 거절되면 저장소가 되돌린 뒤 토스트. S6 [질문 남기기]·S7 [질문 쓰기](끝난 수업이면 안내 문구)는 각 화면이 아니라 탭 틀(`in_class_screen`)이 탭 바 바로 위(`bottomNavigationBar`)에 그린다 — 토스트가 하단 CTA를 가리지 않고 그 위에 뜨게 하려고(DESIGN 7.10, 웹에서 가림 발견 후 옮김). S6·S7이 같이 쓰는 임시 위젯은 `lib/screens/temp_widgets.dart` 한 파일로 모았다(하단 탭 바만 `in_class_screen` 안).
    - 메모 시트는 입력 검사(슬라이드 1~999)를 먼저 하고, 메모·슬라이드 중 바뀐 것만 보낸다(기다리지 않음). 서버가 나중에 거절하면 토스트 ‘저장하지 못했어요. 다시 시도해 주세요’.
 4. **S4·S9** — `ListRow`·`InfoCard`·`Badge` 필요
 5. **보안 규칙 배포 + 수동 점검표** (5장, 8장)
@@ -282,3 +283,4 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-11-30 | 0.2 | 단계 9-2 S8: 6.3 웹 오프라인 저장(여러 탭 모드)·`kOfflineGrace` 반영, 9장 2번 완료 표시(임시 위젯·빈 S9 틀). 테스트 108개 |
 | 2026-12-06 | 0.2 | 9장 2번: S8 임시 위젯을 은재 `ConfirmSheet`·`OfflineBanner`로 교체, 종료 저장 중 시트 닫힘 막기. 테스트 113개 |
 | 2026-12-06 | 0.2 | 9장 3번 ①: 학생 탭 틀(`in_class_screen` 안, 2장 표의 `student_class_shell` 대신)·S6·메모 시트. 2장 표에 윤수 전용 시트 담당 추가. 테스트 123개 |
+| 2026-12-06 | 0.2 | 9장 3번 ②: S7·질문 시트·공감, S6 [질문 남기기], 임시 위젯을 `temp_widgets.dart`로 모음. 테스트 132개 |
