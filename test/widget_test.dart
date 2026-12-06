@@ -14,7 +14,7 @@ void main() {
   testWidgets('앱이 켜지면 우리 테마로 S1 역할 선택 화면이 보인다', (tester) async {
     final backend = FakeBackend(latency: Duration.zero);
     await tester.pumpWidget(
-      MissedMomentApp(auth: FakeAuthService(latency: Duration.zero), classes: backend, misses: backend),
+      MissedMomentApp(auth: FakeAuthService(latency: Duration.zero), classes: backend, misses: backend, questions: backend),
     );
     await tester.pumpAndSettle();
 

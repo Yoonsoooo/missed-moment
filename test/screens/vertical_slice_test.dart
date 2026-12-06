@@ -32,7 +32,7 @@ void main() {
   });
 
   Future<void> openApp(WidgetTester tester) async {
-    await tester.pumpWidget(MissedMomentApp(auth: auth, classes: backend, misses: backend));
+    await tester.pumpWidget(MissedMomentApp(auth: auth, classes: backend, misses: backend, questions: backend));
     await settle(tester);
   }
 

@@ -37,6 +37,10 @@ const int kCodeRetryLimit = 5;
 /// 기다리는 쓰기가 서버 응답을 기다리는 최대 시간. 넘으면 연결 오류로 본다(ARCHITECTURE 6.5).
 const Duration kServerTimeout = Duration(seconds: 10);
 
+/// [ClassService.watchOnline]이 false가 된 뒤 끊김 띠(G1)를 띄우기까지 기다리는 시간.
+/// 앱을 막 켰을 때 캐시 값이 먼저 와서 잠깐 false가 되는 것을 끊김으로 보지 않으려고 둔다(ARCHITECTURE 6.3).
+const Duration kOfflineGrace = Duration(seconds: 2);
+
 /// 익명 로그인(F1). 이름·이메일을 묻지 않는다.
 abstract class AuthService {
   /// 로그인한 익명 ID. 아직 로그인 전이면 null.
