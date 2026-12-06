@@ -19,6 +19,7 @@ import '../theme/app_text.dart';
 
 /// 목록 한 줄(DESIGN 7.6). 왼쪽 40×40 · 가운데 body1-strong + caption · 오른쪽. 위아래 16, 좌우 24.
 /// 구분선은 가운데 글자 시작점부터(들여쓴 1px), 누르면 배경이 surface-muted.
+/// [onTap]이 null이면 누를 수 없는 줄(S9 리포트 목록). [leadingColor]는 화면 모드 블록 색에 맞춘다.
 class ListRowTemp extends StatelessWidget {
   const ListRowTemp({
     super.key,
@@ -28,14 +29,16 @@ class ListRowTemp extends StatelessWidget {
     required this.trailing,
     required this.onTap,
     this.badge,
+    this.leadingColor = AppColors.blockStudent,
   });
 
   final Widget leading;
   final String title;
   final String subtitle;
   final Widget trailing;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String? badge;
+  final Color leadingColor;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +47,7 @@ class ListRowTemp extends StatelessWidget {
       color: AppColors.surface,
       child: InkWell(
         onTap: onTap,
-        highlightColor: AppColors.surfaceMuted,
+        highlightColor: onTap == null ? Colors.transparent : AppColors.surfaceMuted,
         splashColor: Colors.transparent,
         child: Column(
           children: [
@@ -60,7 +63,7 @@ class ListRowTemp extends StatelessWidget {
                     height: AppSize.listLeading,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: AppColors.blockStudent,
+                      color: leadingColor,
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                     child: leading,
@@ -169,13 +172,15 @@ class EmptyStateTemp extends StatelessWidget {
 /// 스켈레톤 모양(DESIGN 7.12): 목록 줄(S6.loading) 또는 카드(S7.loading).
 enum SkeletonShape { listRow, card }
 
-/// 스켈레톤(DESIGN 7.12) — 실제 레이아웃과 같은 모양의 surface-muted 상자 3개.
+/// 스켈레톤(DESIGN 7.12) — 실제 레이아웃과 같은 모양의 surface-muted 상자 [count]개(기본 3개).
 class SkeletonTemp extends StatelessWidget {
-  const SkeletonTemp({super.key, required this.shape});
+  const SkeletonTemp({super.key, required this.shape, this.count = _defaultCount});
   final SkeletonShape shape;
 
-  /// 스켈레톤 줄(카드) 수.
-  static const int _count = 3;
+  /// 스켈레톤 줄(카드) 수. S9는 결론 카드 1장 + 목록 줄 3개처럼 섞어 쓴다.
+  final int count;
+
+  static const int _defaultCount = 3;
 
   static Widget _bar(double width, [double height = AppSpacing.s12]) => Container(
         width: width,
@@ -189,7 +194,7 @@ class SkeletonTemp extends StatelessWidget {
       label: '불러오는 중',
       child: Column(
         children: [
-          for (var i = 0; i < _count; i++)
+          for (var i = 0; i < count; i++)
             switch (shape) {
               SkeletonShape.listRow => Padding(
                   padding: const EdgeInsets.symmetric(
