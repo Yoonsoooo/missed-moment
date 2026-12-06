@@ -7,10 +7,9 @@
 //   - 아직 서버에 못 보낸 기록은 ‘보내는 중’ 배지(S6.success).
 //   - 줄을 누르면 메모 시트(memo_sheet.dart): 메모 저장·슬라이드 번호 고치기(S6.memo_editing, A1·A2).
 //   - 메모는 나만 읽는다(users/{uid}/notes, PRD Q6). 저장은 기다리지 않는다(ARCHITECTURE 6.2).
-// 상태 목록: SCREEN_STATES.yaml S6. [질문 남기기](D5)는 S7 작업(다음 PR)에서 붙인다.
-//
-// TEMP(은재 위젯): 목록 한 줄(ListRow 7.6), 배지(Badge 7.7), 빈 상태·스켈레톤(7.12)은 은재 담당 공통 위젯인데
-//   아직 없어서 이 파일 안에 임시 위젯으로 만들었다(2026-12-06 사용자 결정). 은재 위젯이 생기면 바꿔 끼운다.
+//   - 하단 [질문 남기기](S7과 같은 질문 시트, D5)는 탭 틀이 탭 바 바로 위에 그린다(토스트가 CTA 위에 뜨게, DESIGN 7.10).
+// 상태 목록: SCREEN_STATES.yaml S6.
+// 목록 한 줄·배지·빈 상태·스켈레톤은 은재 위젯이 생길 때까지 temp_widgets.dart의 임시 위젯을 쓴다(DECISIONS W1).
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:async';
@@ -30,6 +29,7 @@ import '../widgets/app_button.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/memo_sheet.dart';
 import '../widgets/top_header.dart';
+import 'temp_widgets.dart';
 
 class MyMissesScreen extends StatefulWidget {
   const MyMissesScreen({super.key, required this.room, required this.studentId, this.online = true});
@@ -144,26 +144,34 @@ class _MyMissesScreenState extends State<MyMissesScreen> {
   @override
   Widget build(BuildContext context) {
     final mine = _mine;
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TopHeader(
-          blockColor: AppColors.blockStudent,
-          eyebrow: '내 기록',
-          title: '내가 놓친 순간',
-          subtitle: mine == null || mine.isEmpty ? widget.room.title : '${widget.room.title} · ${mine.length}개',
+        Expanded(
+          child: ListView(
+            children: [
+              TopHeader(
+                blockColor: AppColors.blockStudent,
+                eyebrow: '내 기록',
+                title: '내가 놓친 순간',
+                subtitle: mine == null || mine.isEmpty ? widget.room.title : '${widget.room.title} · ${mine.length}개',
+              ),
+              if (_failed)
+                _ErrorState(onRetry: () => setState(_subscribe))
+              else if (mine == null)
+                (_showSkeleton ? const SkeletonTemp(shape: SkeletonShape.listRow) : const SizedBox.shrink())
+              else if (mine.isEmpty)
+                const EmptyStateTemp(
+                  icon: Icons.bookmark_border,
+                  title: '아직 놓친 순간이 없어요',
+                  message: '수업 중에 놓치면 버튼을 눌러 보세요',
+                )
+              else
+                for (final r in mine)
+                  _MomentRow(record: r, hasMemo: (_notes[r.id]?.memo ?? '').isNotEmpty, onTap: () => _openMemo(r)),
+            ],
+          ),
         ),
-        if (_failed)
-          _ErrorState(onRetry: () => setState(_subscribe))
-        else if (mine == null)
-          (_showSkeleton ? const _SkeletonTemp() : const SizedBox.shrink())
-        else if (mine.isEmpty)
-          const _EmptyTemp(
-            title: '아직 놓친 순간이 없어요',
-            message: '수업 중에 놓치면 버튼을 눌러 보세요',
-          )
-        else
-          for (final r in mine)
-            _MomentRow(record: r, hasMemo: (_notes[r.id]?.memo ?? '').isNotEmpty, onTap: () => _openMemo(r)),
       ],
     );
   }
@@ -179,7 +187,7 @@ class _MomentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _ListRowTemp(
+    return ListRowTemp(
       leading: Text(
         '${record.slide}',
         style: AppText.tabular(AppText.body1Strong).copyWith(color: AppColors.ink),
@@ -215,187 +223,6 @@ class _ErrorState extends StatelessWidget {
           Text('기록을 불러오지 못했어요', style: AppText.body1.copyWith(color: AppColors.ink)),
           const SizedBox(height: AppSpacing.s16),
           AppButton(label: '다시 시도', size: AppButtonSize.medium, variant: AppButtonVariant.weak, onPressed: onRetry),
-        ],
-      ),
-    );
-  }
-}
-
-/// TEMP(은재 위젯): 목록 한 줄(DESIGN 7.6). 은재 `ListRow`가 생기면 바꿈.
-/// 왼쪽 40×40 · 가운데 body1-strong + caption · 오른쪽. 위아래 16, 좌우 24.
-/// 구분선은 가운데 글자 시작점부터(들여쓴 1px), 누르면 배경이 surface-muted.
-class _ListRowTemp extends StatelessWidget {
-  const _ListRowTemp({
-    required this.leading,
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-    required this.onTap,
-    this.badge,
-  });
-
-  final Widget leading;
-  final String title;
-  final String subtitle;
-  final Widget trailing;
-  final VoidCallback onTap;
-  final String? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    const textStart = AppLayout.screenPaddingX + AppSize.listLeading + AppSpacing.s16;
-    return Material(
-      color: AppColors.surface,
-      child: InkWell(
-        onTap: onTap,
-        highlightColor: AppColors.surfaceMuted,
-        splashColor: Colors.transparent,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppLayout.screenPaddingX,
-                vertical: AppLayout.listRowPaddingY,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: AppSize.listLeading,
-                    height: AppSize.listLeading,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.blockStudent,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                    child: leading,
-                  ),
-                  const SizedBox(width: AppSpacing.s16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: AppText.body1Strong.copyWith(color: AppColors.ink)),
-                        const SizedBox(height: AppSpacing.s4),
-                        Wrap(
-                          spacing: AppSpacing.s8,
-                          runSpacing: AppSpacing.s4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(subtitle, style: AppText.tabular(AppText.caption).copyWith(color: AppColors.inkSecondary)),
-                            if (badge != null) _BadgeTemp(label: badge!),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.s8),
-                  trailing,
-                ],
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(left: textStart),
-              child: Divider(height: AppSize.borderThin, thickness: AppSize.borderThin, color: AppColors.hairline),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// TEMP(은재 위젯): 배지 small weak(DESIGN 7.7) — 높이 24, 좌우 8, 모서리 8, caption 600. 누를 수 없음.
-/// ‘보내는 중’은 상태 표시라 회색(surface-muted + ink-secondary). 은재 `Badge`가 생기면 바꿈.
-class _BadgeTemp extends StatelessWidget {
-  const _BadgeTemp({required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: AppSize.badgeHeight),
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(AppRadius.sm)),
-      child: Text(label, style: AppText.caption.copyWith(color: AppColors.inkSecondary, fontWeight: FontWeight.w600)),
-    );
-  }
-}
-
-/// TEMP(은재 위젯): 빈 상태(DESIGN 7.12) — block-neutral 원 120 + 아이콘 + title3 + body2. 은재 위젯이 생기면 바꿈.
-class _EmptyTemp extends StatelessWidget {
-  const _EmptyTemp({required this.title, required this.message});
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppLayout.screenPaddingX, vertical: AppLayout.sectionGap),
-      child: Column(
-        children: [
-          Container(
-            width: AppSize.emptyStateCircle,
-            height: AppSize.emptyStateCircle,
-            decoration: const BoxDecoration(color: AppColors.blockNeutral, shape: BoxShape.circle),
-            child: const Icon(Icons.bookmark_border, size: AppSpacing.s48, color: AppColors.inkSecondary),
-          ),
-          const SizedBox(height: AppSpacing.s20),
-          Text(title, style: AppText.title3.copyWith(color: AppColors.ink), textAlign: TextAlign.center),
-          const SizedBox(height: AppSpacing.s8),
-          Text(message, style: AppText.body2.copyWith(color: AppColors.inkSecondary), textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-}
-
-/// TEMP(은재 위젯): 목록 모양 스켈레톤(DESIGN 7.12, S6.loading) — surface-muted 줄 3개. 은재 위젯이 생기면 바꿈.
-class _SkeletonTemp extends StatelessWidget {
-  const _SkeletonTemp();
-
-  /// 스켈레톤 줄 수.
-  static const int _rows = 3;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget bar(double width) => Container(
-          width: width,
-          height: AppSpacing.s12,
-          decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(AppRadius.sm)),
-        );
-    return Semantics(
-      label: '불러오는 중',
-      child: Column(
-        children: [
-          for (var i = 0; i < _rows; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppLayout.screenPaddingX,
-                vertical: AppLayout.listRowPaddingY,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: AppSize.listLeading,
-                    height: AppSize.listLeading,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.s16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      bar(AppSpacing.s48 * 2),
-                      const SizedBox(height: AppSpacing.s8),
-                      bar(AppSpacing.s48),
-                    ],
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );
