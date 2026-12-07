@@ -11,7 +11,7 @@
 //   - 모드 블록 없음(DESIGN 8장 — 학생·교수 공통 화면).
 // 상태 목록: SCREEN_STATES.yaml S4 (loading·success·empty·error·offline).
 //   offline(G1)은 수동 확인: Firestore가 기기에 저장해 둔 마지막 목록을 그대로 보여 준다.
-// 목록 한 줄·배지·빈 상태·스켈레톤은 은재 위젯이 생길 때까지 temp_widgets.dart의 임시 위젯을 쓴다(DECISIONS W1).
+// 목록 한 줄·배지·빈 상태·스켈레톤은 은재 공통 위젯(lib/widgets — ListRow·AppBadge·EmptyState·AppSkeleton)을 쓴다(DECISIONS W1).
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:async';
@@ -27,12 +27,15 @@ import '../theme/app_colors.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
+import '../widgets/app_badge.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_skeleton.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/list_row.dart';
 import '../widgets/top_header.dart';
 import 'dashboard_screen.dart';
 import 'in_class_screen.dart';
 import 'report_screen.dart';
-import 'temp_widgets.dart';
 
 class MyClassesScreen extends StatefulWidget {
   const MyClassesScreen({super.key, required this.uid});
@@ -115,9 +118,9 @@ class _MyClassesScreenState extends State<MyClassesScreen> {
           if (_failed)
             _ErrorState(onRetry: () => setState(_subscribe))
           else if (entries == null)
-            (_showSkeleton ? const SkeletonTemp(shape: SkeletonShape.listRow) : const SizedBox.shrink())
+            (_showSkeleton ? const AppSkeleton(shape: AppSkeletonShape.listRow) : const SizedBox.shrink())
           else if (entries.isEmpty)
-            const EmptyStateTemp(
+            const EmptyState(
               icon: Icons.class_outlined,
               title: '아직 수업이 없어요',
               message: '코드로 참여하거나 수업방을 만들어 보세요',
@@ -169,7 +172,7 @@ class _ClassRowState extends State<_ClassRow> {
     final entry = widget.entry;
     final room = _room;
     final student = entry.role == ClassRole.student;
-    return ListRowTemp(
+    return ListRow(
       // 왼쪽 칸은 역할 아이콘(S1 역할 카드와 같은 아이콘), 바탕은 그 모드의 블록 색.
       leadingColor: student ? AppColors.blockStudent : AppColors.blockProfessor,
       leading: Icon(
@@ -179,10 +182,15 @@ class _ClassRowState extends State<_ClassRow> {
       ),
       title: entry.title,
       subtitle: dateLabel(entry.joinedAt),
-      badges: [
-        student ? '학생' : '교수',
-        if (room != null) room.status == ClassStatus.live ? '진행 중' : '종료',
-      ],
+      // ListRow는 배지 자리 하나를 받아서, 역할·상태 배지 두 개를 Wrap으로 묶어 넘긴다.
+      badge: Wrap(
+        spacing: AppSpacing.s8,
+        runSpacing: AppSpacing.s4,
+        children: [
+          AppBadge(label: student ? '학생' : '교수'),
+          if (room != null) AppBadge(label: room.status == ClassStatus.live ? '진행 중' : '종료'),
+        ],
+      ),
       trailing: const Icon(Icons.chevron_right, color: AppColors.inkSecondary),
       onTap: room == null ? null : () => widget.onOpen(room),
     );

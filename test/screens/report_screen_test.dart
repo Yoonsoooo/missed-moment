@@ -8,11 +8,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:missed_moment/screens/report_screen.dart';
-import 'package:missed_moment/screens/temp_widgets.dart';
 import 'package:missed_moment/services/fake_backend.dart';
 import 'package:missed_moment/services/models.dart';
 import 'package:missed_moment/services/services.dart';
 import 'package:missed_moment/theme/app_theme.dart';
+import 'package:missed_moment/widgets/app_skeleton.dart';
 import 'package:provider/provider.dart';
 
 Future<void> settle(WidgetTester tester) async {
@@ -219,9 +219,9 @@ void main() {
       child: MaterialApp(theme: AppTheme.light, home: ReportScreen(room: room)),
     ));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(SkeletonTemp), findsNothing);
+    expect(find.byType(AppSkeleton), findsNothing);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(SkeletonTemp), findsNWidgets(2), reason: '결론 카드 모양 + 목록 줄 모양');
+    expect(find.byType(AppSkeleton), findsNWidgets(2), reason: '결론 카드 모양 + 목록 줄 모양');
     expect(find.text('아직 기록이 적어요'), findsNothing);
   });
 }

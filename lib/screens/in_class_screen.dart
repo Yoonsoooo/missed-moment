@@ -13,8 +13,7 @@
 //   - 교수님이 슬라이드를 넘기면 머리의 슬라이드 번호가 실시간으로 바뀐다(R3, watchClass).
 // S6은 my_misses_screen.dart, S7은 question_board_screen.dart.
 //
-// TEMP(은재 위젯): 하단 탭 바(ClassTabBar, DESIGN 7.13)는 은재 담당 공통 위젯인데 아직 없어서
-//   이 파일 안에 임시 위젯(_TabBarTemp)으로 만들었다(2026-12-06 사용자 결정). 은재 위젯이 생기면 바꿔 끼운다.
+// 하단 탭 바는 은재 공통 위젯 ClassTabBar(DESIGN 7.13)를 쓴다. 어떤 탭을 보여 주고 무엇이 선택됐는지는 이 화면이 정한다.
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:async';
@@ -33,6 +32,7 @@ import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/class_tab_bar.dart';
 import '../widgets/confirm_sheet.dart';
 import '../widgets/miss_button.dart';
 import '../widgets/offline_banner.dart';
@@ -207,7 +207,17 @@ class _InClassScreenState extends State<InClassScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ?_bottomCta(ended),
-            _TabBarTemp(tabs: tabs, selected: _tab, onSelect: _select),
+            ClassTabBar(
+              items: [
+                for (final tab in tabs)
+                  ClassTabItem(
+                    label: _tabLabel(tab),
+                    icon: _tabIcon(tab),
+                    selected: tab == _tab,
+                    onTap: () => _select(tab),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -383,80 +393,16 @@ class _CountMessage extends StatelessWidget {
   }
 }
 
-/// TEMP(은재 위젯): 하단 탭 바(DESIGN 7.13). 은재 `ClassTabBar`가 생기면 바꿈.
-/// 높이 56 이상 + 아래 SafeArea, 흰 바탕, 위쪽 1px 선, 그림자 없음.
-/// 선택 = ink + 600, 비선택 = ink-secondary. 주황은 쓰지 않음(주황은 행동에만).
-class _TabBarTemp extends StatelessWidget {
-  const _TabBarTemp({required this.tabs, required this.selected, required this.onSelect});
+/// 탭 이름(DESIGN 7.13).
+String _tabLabel(StudentTab tab) => switch (tab) {
+      StudentTab.inClass => '수업 중',
+      StudentTab.myMoments => '내 기록',
+      StudentTab.questions => '질문',
+    };
 
-  /// DESIGN 7.13: 탭 바 높이 56. 글씨가 커지면 넘치지 않게 ‘최소’ 높이로 둔다.
-  static const double _minHeight = 56;
-
-  final List<StudentTab> tabs;
-  final StudentTab selected;
-  final ValueChanged<StudentTab> onSelect;
-
-  static (String, IconData) _look(StudentTab tab) => switch (tab) {
-        StudentTab.inClass => ('수업 중', Icons.touch_app_outlined),
-        StudentTab.myMoments => ('내 기록', Icons.bookmark_border),
-        StudentTab.questions => ('질문', Icons.forum_outlined),
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.hairline, width: AppSize.borderThin)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: _minHeight),
-          child: Row(
-            children: [
-              for (final tab in tabs)
-                Expanded(child: _tabItem(tab)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _tabItem(StudentTab tab) {
-    final (label, icon) = _look(tab);
-    final isSelected = tab == selected;
-    final color = isSelected ? AppColors.ink : AppColors.inkSecondary;
-    return Semantics(
-      container: true,
-      button: true,
-      selected: isSelected,
-      label: '$label 탭',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: () => onSelect(tab),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppSize.minTouchTarget),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: AppSpacing.s24, color: color),
-                Text(
-                  label,
-                  style: AppText.caption.copyWith(
-                    color: color,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+/// 탭 아이콘(DESIGN 7.13).
+IconData _tabIcon(StudentTab tab) => switch (tab) {
+      StudentTab.inClass => Icons.touch_app_outlined,
+      StudentTab.myMoments => Icons.bookmark_border,
+      StudentTab.questions => Icons.forum_outlined,
+    };

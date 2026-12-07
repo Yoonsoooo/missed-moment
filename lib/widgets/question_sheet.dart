@@ -23,6 +23,10 @@ import 'app_button.dart';
 import 'app_text_field.dart';
 import 'app_toast.dart';
 
+/// 질문 입력칸 줄 수. 칸은 처음부터 이 줄 수 높이로 보이고(Flutter는 maxLines만 주면 높이가 고정됨),
+/// 긴 질문은 다음 줄로 넘어가며, 이 줄 수를 넘으면 칸 안에서 스크롤된다.
+const int kQuestionFieldMaxLines = 4;
+
 /// 질문 시트를 열고, 남기면 토스트까지 띄운다. S6·S7이 같이 부른다.
 Future<void> openQuestionSheet(BuildContext context, {required String classId, required String authorId}) async {
   final questions = context.read<QuestionService>();
@@ -98,6 +102,7 @@ class _QuestionSheetState extends State<QuestionSheet> {
                 controller: _text,
                 hint: '궁금한 점을 적어 주세요',
                 maxLength: kMaxQuestionLength,
+                maxLines: kQuestionFieldMaxLines,
                 autofocus: true,
                 onChanged: (_) => setState(() => _error = null), // 글자 수·버튼 상태를 다시 그림
               ),

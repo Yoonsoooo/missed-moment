@@ -9,7 +9,7 @@
 //   - 메모는 나만 읽는다(users/{uid}/notes, PRD Q6). 저장은 기다리지 않는다(ARCHITECTURE 6.2).
 //   - 하단 [질문 남기기](S7과 같은 질문 시트, D5)는 탭 틀이 탭 바 바로 위에 그린다(토스트가 CTA 위에 뜨게, DESIGN 7.10).
 // 상태 목록: SCREEN_STATES.yaml S6.
-// 목록 한 줄·배지·빈 상태·스켈레톤은 은재 위젯이 생길 때까지 temp_widgets.dart의 임시 위젯을 쓴다(DECISIONS W1).
+// 목록 한 줄·배지·빈 상태·스켈레톤은 은재 공통 위젯(lib/widgets — ListRow·AppBadge·EmptyState·AppSkeleton)을 쓴다(DECISIONS W1).
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:async';
@@ -25,11 +25,14 @@ import '../theme/app_colors.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
+import '../widgets/app_badge.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_skeleton.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/list_row.dart';
 import '../widgets/memo_sheet.dart';
 import '../widgets/top_header.dart';
-import 'temp_widgets.dart';
 
 class MyMissesScreen extends StatefulWidget {
   const MyMissesScreen({super.key, required this.room, required this.studentId, this.online = true});
@@ -159,9 +162,9 @@ class _MyMissesScreenState extends State<MyMissesScreen> {
               if (_failed)
                 _ErrorState(onRetry: () => setState(_subscribe))
               else if (mine == null)
-                (_showSkeleton ? const SkeletonTemp(shape: SkeletonShape.listRow) : const SizedBox.shrink())
+                (_showSkeleton ? const AppSkeleton(shape: AppSkeletonShape.listRow) : const SizedBox.shrink())
               else if (mine.isEmpty)
-                const EmptyStateTemp(
+                const EmptyState(
                   icon: Icons.bookmark_border,
                   title: '아직 놓친 순간이 없어요',
                   message: '수업 중에 놓치면 버튼을 눌러 보세요',
@@ -187,22 +190,26 @@ class _MomentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListRowTemp(
+    return ListRow(
       leading: Text(
         '${record.slide}',
         style: AppText.tabular(AppText.body1Strong).copyWith(color: AppColors.ink),
       ),
       title: '슬라이드 ${record.slide}',
       subtitle: hasMemo ? '${hhmm(record.createdAt)} · 메모 있음' : hhmm(record.createdAt),
-      badges: [if (record.pending) '보내는 중'],
+      badge: record.pending ? const AppBadge(label: '보내는 중') : null,
       // 메모가 없으면 [메모 추가](small weak), 있으면 화살표 — 줄 어디를 눌러도 메모 시트가 열린다.
       trailing: hasMemo
           ? const Icon(Icons.chevron_right, color: AppColors.inkSecondary)
-          : AppButton(
-              label: '메모 추가',
-              size: AppButtonSize.small,
-              variant: AppButtonVariant.weak,
-              onPressed: onTap,
+          // IntrinsicWidth: ListRow 오른쪽 칸은 최대 너비(줄의 절반)가 정해져 있어서, 그대로 두면 AppButton이
+          // 그 너비까지 늘어난다. 버튼을 글자 너비만큼만 차지하게 한다(은재 AppButton이 고쳐지면 빼도 됨, 은재_할일).
+          : IntrinsicWidth(
+              child: AppButton(
+                label: '메모 추가',
+                size: AppButtonSize.small,
+                variant: AppButtonVariant.weak,
+                onPressed: onTap,
+              ),
             ),
       onTap: onTap,
     );

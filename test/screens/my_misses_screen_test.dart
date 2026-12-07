@@ -11,6 +11,8 @@ import 'package:missed_moment/services/fake_backend.dart';
 import 'package:missed_moment/services/models.dart';
 import 'package:missed_moment/services/services.dart';
 import 'package:missed_moment/theme/app_theme.dart';
+import 'package:missed_moment/widgets/app_button.dart';
+import 'package:missed_moment/widgets/list_row.dart';
 import 'package:provider/provider.dart';
 
 /// 화면 전환·바텀시트 애니메이션이 끝날 만큼 시간을 흘린다(S5는 1초마다 다시 그려 pumpAndSettle이 끝나지 않음).
@@ -100,6 +102,9 @@ void main() {
     expect(find.text('09:20'), findsOneWidget);
     expect(find.text('메모 추가'), findsNWidgets(2));
     expect(find.text('자료구조 · 2개'), findsOneWidget);
+    // [메모 추가]는 글자 너비만큼만(ListRow 오른쪽 칸 최대 너비로 늘어난 것 회귀 방지).
+    final button = find.ancestor(of: find.text('메모 추가').first, matching: find.byType(AppButton));
+    expect(tester.getSize(button).width, lessThan(tester.getSize(find.byType(ListRow).first).width / 4));
   });
 
   testWidgets('아직 못 보낸 기록은 ‘보내는 중’, 연결되면 사라짐 (S6.success)', (tester) async {
@@ -157,6 +162,20 @@ void main() {
     expect(find.text('그래프 부분'), findsOneWidget, reason: '쓴 메모는 그대로');
     final notes = await tester.runAsync(() => backend.watchNotes(uid: me, classId: room.id).first);
     expect(notes, isEmpty, reason: '아무것도 저장되지 않음');
+  });
+
+  testWidgets('슬라이드 번호 칸은 숫자만 받음 (S6.memo_editing)', (tester) async {
+    await openClass(tester);
+    await miss(tester, slide: 3, minutesAgo: 2);
+    await goMyMoments(tester);
+    await tester.tap(find.text('메모 추가'));
+    await settle(tester);
+
+    final slideField = find.byType(TextField).at(1);
+    expect(tester.widget<TextField>(slideField).keyboardType, TextInputType.number, reason: '숫자 키보드');
+    await tester.enterText(slideField, '1a2-');
+    await tester.pump();
+    expect(tester.widget<TextField>(slideField).controller!.text, '12', reason: '숫자가 아닌 글자는 들어가지 않음');
   });
 
   testWidgets('끊겨 있을 때 저장하면 ‘연결되면 저장돼요’ (S6.memo_saved 오프라인)', (tester) async {

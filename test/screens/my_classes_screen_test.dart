@@ -11,11 +11,12 @@ import 'package:missed_moment/screens/dashboard_screen.dart';
 import 'package:missed_moment/screens/in_class_screen.dart';
 import 'package:missed_moment/screens/my_classes_screen.dart';
 import 'package:missed_moment/screens/report_screen.dart';
-import 'package:missed_moment/screens/temp_widgets.dart';
 import 'package:missed_moment/services/fake_backend.dart';
 import 'package:missed_moment/services/models.dart';
 import 'package:missed_moment/services/services.dart';
 import 'package:missed_moment/theme/app_theme.dart';
+import 'package:missed_moment/widgets/app_badge.dart';
+import 'package:missed_moment/widgets/app_skeleton.dart';
 import 'package:provider/provider.dart';
 
 /// 화면 전환·바텀시트 애니메이션이 끝날 만큼 시간을 흘린다(S5·S8은 1초마다 다시 그려 pumpAndSettle이 끝나지 않음).
@@ -114,7 +115,7 @@ void main() {
     expect(find.text('진행 중'), findsNWidgets(2));
     expect(find.text('prof'), findsNothing, reason: '다른 사람 익명 ID는 보이지 않음');
     // 배지는 글자 크기만큼만 차지하고, 역할·상태 배지가 한 줄에 나란히(웹에서 줄 너비로 늘어난 것 회귀 방지).
-    final badge = find.ancestor(of: find.text('학생'), matching: find.byType(BadgeTemp));
+    final badge = find.ancestor(of: find.text('학생'), matching: find.byType(AppBadge));
     expect(tester.getSize(badge).width, lessThan(80));
     final live = find.text('진행 중').first;
     expect(tester.getCenter(find.text('학생')).dy, closeTo(tester.getCenter(live).dy, 1));
@@ -196,9 +197,9 @@ void main() {
       child: MaterialApp(theme: AppTheme.light, home: const MyClassesScreen(uid: me)),
     ));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(SkeletonTemp), findsNothing);
+    expect(find.byType(AppSkeleton), findsNothing);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(SkeletonTemp), findsOneWidget);
+    expect(find.byType(AppSkeleton), findsOneWidget);
     expect(find.text('아직 수업이 없어요'), findsNothing);
   });
 }

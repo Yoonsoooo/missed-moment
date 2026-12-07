@@ -48,7 +48,7 @@
 | `lib/widgets/` | 은재 | `Pressable`, `AppButton`, `AppTextField`, `CodeInput`, `TopHeader`, `AppToast` | `ListRow`, `ClassTabBar`, `Badge`, `InfoCard`, 바텀시트 틀, 빈 상태·스켈레톤, `OfflineBanner` (은재\_할일 5단계) |
 | `lib/widgets/miss_button.dart`, `miss_chart.dart` | 윤수(임시, Q24) | ‘놓쳤어요’ 버튼, 1분 막대그래프 | `memo_sheet`(S6 메모)·`question_sheet`(S6·S7 질문) — 윤수 화면에서만 쓰는 시트라 윤수 담당(2026-12-06 결정) |
 | `lib/screens/` S1~S3 | 은재 | `role_select_screen`, `join_class_screen`, `create_class_screen` | 남은 상태(은재\_할일 4단계). S2·S3 성공 시 ‘내 목록’ 기록은 서비스가 함께 처리하므로 화면 코드는 그대로 |
-| `lib/screens/` S4~S9 | 윤수 | `in_class_screen`(S5), `dashboard_screen`(S8) | `my_classes_screen`(S4), S5·S6·S7 하단 탭 틀(D1 — S2가 이미 여는 `in_class_screen` 안에 둠, 9장 3번), `my_misses_screen`(S6), `question_board_screen`(S7), `temp_widgets`(은재 위젯이 생길 때까지 S6·S7이 같이 쓰는 임시 위젯 — 생기면 통째로 지움), `report_screen`(S9) |
+| `lib/screens/` S4~S9 | 윤수 | `in_class_screen`(S5), `dashboard_screen`(S8) | `my_classes_screen`(S4), S5·S6·S7 하단 탭 틀(D1 — S2가 이미 여는 `in_class_screen` 안에 둠, 9장 3번), `my_misses_screen`(S6), `question_board_screen`(S7), `report_screen`(S9) |
 | `lib/services/` | 윤수 | 위 1장 그림의 5개 파일 | 함수 추가(4장), 모델 추가(3.3) |
 | `firestore.rules` | 윤수 | `classes`·`participants`·`misses` 규칙 | `users`·`questions` 규칙, `misses` 슬라이드 고치기(5장) |
 | `firestore.indexes.json` | 윤수 | 비어 있음 | 비워 둠 — 4.4 참고 |
@@ -272,6 +272,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 4. **S4·S9** — `ListRow`·`InfoCard`·`Badge` 필요. PR 두 개로 나눔(2026-12-06 사용자 결정): ① S9, ② S4. S1 [내 수업 목록] 버튼은 은재 담당 파일이라 은재가 넣는다(사용자 결정).
    - **① 완료(2026-12-06)**: S9 `report_screen.dart` — 놓친 기록·질문을 실시간 구독하고, 집계는 `miss_rules`의 `bucketize`·`topBuckets`·`isTooFew`·`questionsByLikes`가 한다. 결론 카드(`block-ink`) → 전체 숫자(놓친 학생·질문) → 많이 놓친 구간 ListRow(순위·슬라이드·시각·인원) → 공감 많은 질문 ListRow(질문 전부, 공감 많은 순). 기록 3건 미만이면 결론 카드 자리에 ‘아직 기록이 적어요’, 있는 구간은 그대로. 임시 `ListRowTemp`에 누를 수 없는 줄(`onTap: null`)·왼쪽 칸 색(`leadingColor`), `SkeletonTemp`에 개수(`count`)를 더했다.
    - **② 완료(2026-12-07)**: S4 `my_classes_screen.dart`(`MyClassesScreen(uid)`) — `watchMyClasses`로 최근 순 목록, 줄마다 `watchClass`로 상태를 받아 배지 ‘학생’/‘교수’·‘진행 중’/‘종료’. 상태를 받기 전 줄은 눌러도 가지 않는다. 누르면 D4대로 push: 학생+진행 중 → `InClassScreen`, 학생+종료 → `InClassScreen(initialTab: myMoments)`(S6, 새 매개변수), 교수+진행 중 → `DashboardScreen`, 교수+종료 → `ReportScreen`. 뒤로 가면 S4로 오도록 S5·S8 나가기를 `pop`으로 바꿨다(7장 표). `ListRowTemp`는 배지 여러 개(`badges`), `BadgeTemp`는 글자 크기만큼만 차지하게 고침(줄 너비로 늘어나던 것 — S6 ‘보내는 중’도 같은 문제였음). S1 [내 수업 목록] 버튼은 은재 할 일(`docs/은재_할일.md`) — 넣기 전까지 앱에서 S4로 들어갈 길이 없다.
+   - **임시 위젯 교체 완료(2026-12-07)**: S4·S6·S7·S9와 탭 틀의 임시 위젯을 은재 `ClassTabBar`·`ListRow`·`AppBadge`·`InfoCard`(S9 결론 카드는 `highlighted`)·`EmptyState`·`AppSkeleton`(PR #14~#19)으로 바꾸고 `temp_widgets.dart`를 지웠다. S4는 `ListRow`의 배지 자리 하나에 역할·상태 배지 두 개를 `Wrap`으로 묶어 넘긴다. 메모 시트 슬라이드 칸은 숫자 키보드·숫자만, 질문 칸은 4줄 높이 칸(`kQuestionFieldMaxLines`). S6 [메모 추가]는 `IntrinsicWidth`로 감싼다 — `ListRow` 오른쪽 칸에 최대 너비가 있어 `AppButton`이 그 너비까지 늘어나기 때문(은재 할 일로 넘김).
 5. **보안 규칙 배포 + 수동 점검표** (5장, 8장)
 
 ## 10. 변경 기록
@@ -288,3 +289,4 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-12-06 | 0.2 | 9장 3번 ②: S7·질문 시트·공감, S6 [질문 남기기], 임시 위젯을 `temp_widgets.dart`로 모음. 테스트 132개 |
 | 2026-12-06 | 0.2 | 9장 4번 ①: S9 요약 리포트 내용 완성(빈 틀 교체). 테스트 140개 |
 | 2026-12-07 | 0.2 | 9장 4번 ②: S4 내 수업 목록·D4 이동, 7장 S5·S8 뒤로 가기를 `pop`으로. 테스트 148개 |
+| 2026-12-07 | 0.2 | 9장 4번: 임시 위젯을 은재 위젯으로 교체, 2장 표에서 `temp_widgets` 지움. 테스트 163개 |
