@@ -30,6 +30,9 @@ class AppTextField extends StatelessWidget {
     this.helperText,
     this.errorText,
     this.maxLength,
+    this.keyboardType,
+    this.inputFormatters = const [],
+    this.maxLines = 1,
     this.enabled = true,
     this.autofocus = false,
     this.onChanged,
@@ -55,6 +58,15 @@ class AppTextField extends StatelessWidget {
 
   /// 최대 글자 수. 넘으면 더 써지지 않아요(예: 수업 이름 30자, P1).
   final int? maxLength;
+
+  /// 휴대폰에서 어떤 키보드를 띄울지 정해요. 예를 들어 숫자 키보드를 요청할 수 있어요.
+  final TextInputType? keyboardType;
+
+  /// 입력한 글자를 걸러 주는 규칙이에요. 예를 들어 숫자만 남길 수 있어요.
+  final List<TextInputFormatter> inputFormatters;
+
+  /// 입력칸에 보이는 최대 줄 수예요. 기존 입력칸의 기본값은 한 줄이에요.
+  final int? maxLines;
 
   /// false면 비활성(회색 바탕, 흐린 글자).
   final bool enabled;
@@ -86,8 +98,11 @@ class AppTextField extends StatelessWidget {
           style: textStyle,
           onChanged: onChanged,
           onSubmitted: onSubmitted,
-          // inputFormatters: 입력되는 글자를 거르는 규칙. 여기선 최대 글자 수를 넘지 못하게 해요.
+          keyboardType: keyboardType,
+          maxLines: maxLines,
+          // 숫자 같은 필요한 글자만 남긴 뒤 최대 글자 수를 적용해요.
           inputFormatters: [
+            ...inputFormatters,
             if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
           ],
           decoration: _decoration(hasError),
