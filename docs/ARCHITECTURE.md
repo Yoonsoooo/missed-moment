@@ -168,7 +168,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | S4 → S5·S6 / S8·S9 (D4) | `push` | `uid`, `classId` (틀·화면이 `watchClass`로 받음) |
 | S8 → S9 (수업 종료 후) | `pushReplacement` | `ClassRoom` |
 | S8 [리포트 보기] → S9 | `push` | `ClassRoom` (S9.in_progress) |
-| S5·S8 뒤로 가기 | `PopScope` + 확인 바텀시트(N2) → S1까지 `popUntil` | — |
+| S5·S8 뒤로 가기 | `PopScope` + 확인 바텀시트(N2) → `pop`(이전 화면: S2·S3에서 왔으면 교체됐으므로 S1, S4에서 왔으면 S4 — 2026-12-07 `popUntil`에서 바꿈) | — |
 
 ### 4.4 색인 (`firestore.indexes.json`)
 
@@ -271,6 +271,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
    - 메모 시트는 입력 검사(슬라이드 1~999)를 먼저 하고, 메모·슬라이드 중 바뀐 것만 보낸다(기다리지 않음). 서버가 나중에 거절하면 토스트 ‘저장하지 못했어요. 다시 시도해 주세요’.
 4. **S4·S9** — `ListRow`·`InfoCard`·`Badge` 필요. PR 두 개로 나눔(2026-12-06 사용자 결정): ① S9, ② S4. S1 [내 수업 목록] 버튼은 은재 담당 파일이라 은재가 넣는다(사용자 결정).
    - **① 완료(2026-12-06)**: S9 `report_screen.dart` — 놓친 기록·질문을 실시간 구독하고, 집계는 `miss_rules`의 `bucketize`·`topBuckets`·`isTooFew`·`questionsByLikes`가 한다. 결론 카드(`block-ink`) → 전체 숫자(놓친 학생·질문) → 많이 놓친 구간 ListRow(순위·슬라이드·시각·인원) → 공감 많은 질문 ListRow(질문 전부, 공감 많은 순). 기록 3건 미만이면 결론 카드 자리에 ‘아직 기록이 적어요’, 있는 구간은 그대로. 임시 `ListRowTemp`에 누를 수 없는 줄(`onTap: null`)·왼쪽 칸 색(`leadingColor`), `SkeletonTemp`에 개수(`count`)를 더했다.
+   - **② 완료(2026-12-07)**: S4 `my_classes_screen.dart`(`MyClassesScreen(uid)`) — `watchMyClasses`로 최근 순 목록, 줄마다 `watchClass`로 상태를 받아 배지 ‘학생’/‘교수’·‘진행 중’/‘종료’. 상태를 받기 전 줄은 눌러도 가지 않는다. 누르면 D4대로 push: 학생+진행 중 → `InClassScreen`, 학생+종료 → `InClassScreen(initialTab: myMoments)`(S6, 새 매개변수), 교수+진행 중 → `DashboardScreen`, 교수+종료 → `ReportScreen`. 뒤로 가면 S4로 오도록 S5·S8 나가기를 `pop`으로 바꿨다(7장 표). `ListRowTemp`는 배지 여러 개(`badges`), `BadgeTemp`는 글자 크기만큼만 차지하게 고침(줄 너비로 늘어나던 것 — S6 ‘보내는 중’도 같은 문제였음). S1 [내 수업 목록] 버튼은 은재 할 일(`docs/은재_할일.md`) — 넣기 전까지 앱에서 S4로 들어갈 길이 없다.
 5. **보안 규칙 배포 + 수동 점검표** (5장, 8장)
 
 ## 10. 변경 기록
@@ -286,3 +287,4 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-12-06 | 0.2 | 9장 3번 ①: 학생 탭 틀(`in_class_screen` 안, 2장 표의 `student_class_shell` 대신)·S6·메모 시트. 2장 표에 윤수 전용 시트 담당 추가. 테스트 123개 |
 | 2026-12-06 | 0.2 | 9장 3번 ②: S7·질문 시트·공감, S6 [질문 남기기], 임시 위젯을 `temp_widgets.dart`로 모음. 테스트 132개 |
 | 2026-12-06 | 0.2 | 9장 4번 ①: S9 요약 리포트 내용 완성(빈 틀 교체). 테스트 140개 |
+| 2026-12-07 | 0.2 | 9장 4번 ②: S4 내 수업 목록·D4 이동, 7장 S5·S8 뒤로 가기를 `pop`으로. 테스트 148개 |

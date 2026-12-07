@@ -194,7 +194,7 @@ class _MomentRow extends StatelessWidget {
       ),
       title: '슬라이드 ${record.slide}',
       subtitle: hasMemo ? '${hhmm(record.createdAt)} · 메모 있음' : hhmm(record.createdAt),
-      badge: record.pending ? '보내는 중' : null,
+      badges: [if (record.pending) '보내는 중'],
       // 메모가 없으면 [메모 추가](small weak), 있으면 화살표 — 줄 어디를 눌러도 메모 시트가 열린다.
       trailing: hasMemo
           ? const Icon(Icons.chevron_right, color: AppColors.inkSecondary)

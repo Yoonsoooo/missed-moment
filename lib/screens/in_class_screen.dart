@@ -45,11 +45,20 @@ import 'question_board_screen.dart';
 enum StudentTab { inClass, myMoments, questions }
 
 class InClassScreen extends StatefulWidget {
-  const InClassScreen({super.key, required this.initialRoom, required this.studentId, this.clock = DateTime.now});
+  const InClassScreen({
+    super.key,
+    required this.initialRoom,
+    required this.studentId,
+    this.initialTab = StudentTab.inClass,
+    this.clock = DateTime.now,
+  });
 
-  /// S2에서 받은 수업. 이후 값은 watchClass로 계속 갱신된다.
+  /// S2(또는 S4)에서 받은 수업. 이후 값은 watchClass로 계속 갱신된다.
   final ClassRoom initialRoom;
   final String studentId;
+
+  /// 처음 보여 줄 탭. S4에서 끝난 수업을 열면 ‘수업 중’ 탭이 없으니 S6(내 기록)부터(IA D4).
+  final StudentTab initialTab;
 
   /// 지금 시각을 주는 함수. 테스트에서 시간을 고정하려고 바꿔 끼울 수 있게 했다.
   final DateTime Function() clock;
@@ -60,7 +69,7 @@ class InClassScreen extends StatefulWidget {
 
 class _InClassScreenState extends State<InClassScreen> {
   late ClassRoom _room = widget.initialRoom;
-  StudentTab _tab = StudentTab.inClass;
+  late StudentTab _tab = widget.initialTab;
 
   /// 서버와 연결돼 있는가(watchOnline). 끊김 띠는 [kOfflineGrace]만큼 이어질 때만 띄운다(S8과 같은 규칙).
   bool _online = true;
@@ -101,7 +110,8 @@ class _InClassScreenState extends State<InClassScreen> {
 
   void _select(StudentTab tab) => setState(() => _tab = tab);
 
-  /// 뒤로 가기 → 확인 바텀시트(S5.leave_confirm) → S1. 기록은 그대로 남는다(USER_FLOW 4장).
+  /// 뒤로 가기 → 확인 바텀시트(S5.leave_confirm) → 이전 화면. 기록은 그대로 남는다(USER_FLOW 4장).
+  /// S2에서 왔으면 S2가 이 화면으로 교체됐으므로 S1, S4에서 왔으면 S4로 돌아간다.
   Future<void> _confirmLeave() async {
     final leave = await showModalBottomSheet<bool>(
       context: context,
@@ -113,7 +123,7 @@ class _InClassScreenState extends State<InClassScreen> {
       ),
     );
     if (leave != true || !mounted) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    Navigator.of(context).pop();
   }
 
   /// 탭별 하단 CTA(xlarge, DESIGN 8장). S5는 없음(버튼이 곧 CTA).

@@ -46,6 +46,9 @@ meta:
     - date: "2026-12-06"
       version: "0.2"
       note: "S9.success system에 질문 목록 범위·정렬과 ‘전체 놓친 학생 수’ 세는 법을 적음(구현에 맞춤). 상태 추가·삭제 없음"
+    - date: "2026-12-07"
+      version: "0.2"
+      note: "S5·S8.leave_confirm system: 나간 뒤 도착을 ‘이전 화면’으로(USER_FLOW 4장 S4 행과 맞춤). 상태 추가·삭제 없음"
 
 # ─────────────────────────────────────────────
 # 1. 공통 상태 정의 — 모든 화면이 같은 뜻으로 쓴다
@@ -439,7 +442,7 @@ screens:
         kind: 화면 고유
         when: 뒤로 가기를 누름
         user_sees: "바텀시트 '수업에서 나갈까요? 기록은 그대로 남아요' [계속 있기](weak) / [나가기](fill)"
-        system: 나가면 S1, 내 수업 목록에서 다시 들어올 수 있음
+        system: 나가면 이전 화면(S2에서 왔으면 S1, S4에서 왔으면 S4), 내 수업 목록에서 다시 들어올 수 있음
         test: required
         test_type: widget
         slice: false
@@ -696,7 +699,7 @@ screens:
         kind: 화면 고유
         when: 뒤로 가기를 누름
         user_sees: "바텀시트 '대시보드에서 나갈까요? 수업은 종료되지 않아요' [계속 있기] / [나가기]"
-        system: 나가도 수업은 live
+        system: 나가도 수업은 live. 나가면 이전 화면(S3에서 왔으면 S1, S4에서 왔으면 S4)
         test: required
         test_type: widget
         slice: false

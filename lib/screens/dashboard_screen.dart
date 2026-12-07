@@ -198,7 +198,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// 뒤로 가기 → 확인 바텀시트(S8.leave_confirm) → S1. 나가도 수업은 종료되지 않는다.
+  /// 뒤로 가기 → 확인 바텀시트(S8.leave_confirm) → 이전 화면. 나가도 수업은 종료되지 않는다.
+  /// S3에서 왔으면 S3가 이 화면으로 교체됐으므로 S1, S4에서 왔으면 S4로 돌아간다(USER_FLOW 4장).
   /// 기다리는 일이 없으니 바깥 누르기·끌기로 닫아도 된다(‘계속 있기’와 같음).
   Future<void> _confirmLeave() async {
     // 바탕색·윗모서리 28·손잡이 36×4는 앱 테마(AppTheme.bottomSheetTheme)가 이미 정해 둔다.
@@ -212,7 +213,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
     if (leave != true || !mounted) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    Navigator.of(context).pop();
   }
 
   @override
