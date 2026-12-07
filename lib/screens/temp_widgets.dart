@@ -28,7 +28,7 @@ class ListRowTemp extends StatelessWidget {
     required this.subtitle,
     required this.trailing,
     required this.onTap,
-    this.badge,
+    this.badges = const [],
     this.leadingColor = AppColors.blockStudent,
   });
 
@@ -37,7 +37,8 @@ class ListRowTemp extends StatelessWidget {
   final String subtitle;
   final Widget trailing;
   final VoidCallback? onTap;
-  final String? badge;
+  /// 보조 글자 옆 배지들(S6 ‘보내는 중’, S4 ‘학생’·‘진행 중’).
+  final List<String> badges;
   final Color leadingColor;
 
   @override
@@ -81,7 +82,7 @@ class ListRowTemp extends StatelessWidget {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(subtitle, style: AppText.tabular(AppText.caption).copyWith(color: AppColors.inkSecondary)),
-                            if (badge != null) BadgeTemp(label: badge!),
+                            for (final b in badges) BadgeTemp(label: b),
                           ],
                         ),
                       ],
@@ -114,9 +115,13 @@ class BadgeTemp extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: AppSize.badgeHeight),
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
-      alignment: Alignment.center,
       decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(AppRadius.sm)),
-      child: Text(label, style: AppText.caption.copyWith(color: AppColors.inkSecondary, fontWeight: FontWeight.w600)),
+      // widthFactor·heightFactor 1: 글자 크기만큼만 차지하고(줄 너비로 늘어나지 않음) 높이 24 안에서 가운데.
+      child: Align(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(label, style: AppText.caption.copyWith(color: AppColors.inkSecondary, fontWeight: FontWeight.w600)),
+      ),
     );
   }
 }
