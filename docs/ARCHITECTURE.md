@@ -189,9 +189,9 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 그 밖 | 막음 | 막음 | 막음 | 막음 |
 
 - `likedBy` 규칙은 “이전 목록과 새 목록의 차이가 내 uid뿐” 으로 쓴다(`toSet().difference(...)` 양쪽의 합이 `hasOnly([내 uid])`). 한 학생이 남의 공감을 지우거나 두 번 넣을 수 없다. 이미 공감한 상태에서 다시 넣는 것(차이 없음)은 허용 — 화면이 연타해도 거절 토스트가 뜨지 않게.
-- **단계 9-1(2026-11-29):** 위 표대로 `firestore.rules`를 썼고 `firebase deploy --only firestore:rules --dry-run`으로 문법 확인(compiled successfully). **2026-11-30 배포 완료**(`firebase deploy --only firestore:rules` — released). 8장 수동 점검표(남의 기록 고치기·남의 공감 지우기·종료 후 기록·질문·남의 메모 읽기가 거절되는지)는 아직 안 했다 — 화면이 붙은 뒤 단계 11에서 한다.
+- **단계 9-1(2026-11-29):** 위 표대로 `firestore.rules`를 썼고 `firebase deploy --only firestore:rules --dry-run`으로 문법 확인(compiled successfully). **2026-11-30 배포 완료**(`firebase deploy --only firestore:rules` — released). 8장 수동 점검표(남의 기록 고치기·남의 공감 지우기·종료 후 기록·질문·남의 메모 읽기가 거절되는지)는 **`docs/SECURITY_RULES_CHECK.md`에 작성(2026-12-07)**. **실행 완료(2026-12-07): 31줄 모두 기대와 같음(필수 ①~④ 확인)** — 27줄은 콘솔, 콘솔이 시각 값을 제대로 보내지 않는 4줄(M1·M3·Q1·Q2)은 에뮬레이터.
 - ‘수업이 live일 때만’은 규칙 안에서 `get(/databases/$(database)/documents/classes/$(classId)).data.status == 'live'`로 확인한다(문서 읽기 1번이 더 든다).
-- 규칙을 고치면 `firebase deploy --only firestore:rules --project missed-moment-ys1112`로 배포하고, 두 브라우저 창으로 확인한다. Firestore 에뮬레이터 자동 규칙 테스트는 범위 밖(설치 부담) — 대신 8장 수동 점검표.
+- 규칙을 고치면 `firebase deploy --only firestore:rules --project missed-moment-ys1112`로 배포하고, 두 브라우저 창으로 확인한다. Firestore 에뮬레이터 자동 규칙 테스트는 범위 밖(설치 부담) — 대신 8장 수동 점검표. 앱 화면으로는 위험한 요청을 보낼 수 없어서, 점검은 브라우저 창 두 개가 아니라 **Firebase 콘솔 규칙 플레이그라운드**로 한다(2026-12-07 사용자 결정). 시각(timestamp)을 검사하는 만들기 요청은 콘솔로 판정할 수 없어 에뮬레이터로 확인했다(자동 테스트는 그대로 범위 밖).
 
 ## 6. 실시간 통신과 예외
 
@@ -254,7 +254,8 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 집계 규칙(P5·P6·P8·P9·Q5·Q26) | 단위 테스트 | `test/services/miss_rules_test.dart` |
 | 가짜 저장소 동작(공감 1번, 슬라이드 고치기, 종료 후 질문 막기) | 단위 테스트 | `test/services/fake_backend_test.dart` |
 | 화면 상태(`SCREEN_STATES.yaml`의 `test: required`) | 위젯 테스트, 가짜 저장소 | `test/screens/<화면>_test.dart` |
-| Firebase 구현·보안 규칙 | 수동 점검표: 브라우저 창 2개(학생·교수)로 ① 남의 기록 고치기 ② 남의 공감 지우기 ③ 종료 후 기록·질문 ④ 남의 메모 읽기가 **거절되는지** | 단계 11 결과로 기록 |
+| 보안 규칙 | 수동 점검표: 콘솔 규칙 플레이그라운드로 ① 남의 기록 고치기 ② 남의 공감 지우기 ③ 종료 후 기록·질문 ④ 남의 메모 읽기가 **거절되는지**, 앱에 필요한 요청은 **허용되는지**(31줄) | `docs/SECURITY_RULES_CHECK.md` |
+| Firebase 구현 | 브라우저 창 2개(학생·교수)로 앱을 실제 Firebase에 붙여 화면 흐름 확인 | 단계 11 결과로 기록 |
 | 실시간·반영 시간(N4) | 폰(또는 폰 브라우저) 2대 이상 | 단계 11, Q27 |
 
 - 위젯 테스트 주의(단계 7): 스트림 `.first` 같은 Future를 본문에서 직접 `await`하지 않는다(`tester.runAsync` 또는 `pump`). `flutter test --timeout 30s`.
@@ -273,7 +274,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
    - **① 완료(2026-12-06)**: S9 `report_screen.dart` — 놓친 기록·질문을 실시간 구독하고, 집계는 `miss_rules`의 `bucketize`·`topBuckets`·`isTooFew`·`questionsByLikes`가 한다. 결론 카드(`block-ink`) → 전체 숫자(놓친 학생·질문) → 많이 놓친 구간 ListRow(순위·슬라이드·시각·인원) → 공감 많은 질문 ListRow(질문 전부, 공감 많은 순). 기록 3건 미만이면 결론 카드 자리에 ‘아직 기록이 적어요’, 있는 구간은 그대로. 임시 `ListRowTemp`에 누를 수 없는 줄(`onTap: null`)·왼쪽 칸 색(`leadingColor`), `SkeletonTemp`에 개수(`count`)를 더했다.
    - **② 완료(2026-12-07)**: S4 `my_classes_screen.dart`(`MyClassesScreen(uid)`) — `watchMyClasses`로 최근 순 목록, 줄마다 `watchClass`로 상태를 받아 배지 ‘학생’/‘교수’·‘진행 중’/‘종료’. 상태를 받기 전 줄은 눌러도 가지 않는다. 누르면 D4대로 push: 학생+진행 중 → `InClassScreen`, 학생+종료 → `InClassScreen(initialTab: myMoments)`(S6, 새 매개변수), 교수+진행 중 → `DashboardScreen`, 교수+종료 → `ReportScreen`. 뒤로 가면 S4로 오도록 S5·S8 나가기를 `pop`으로 바꿨다(7장 표). `ListRowTemp`는 배지 여러 개(`badges`), `BadgeTemp`는 글자 크기만큼만 차지하게 고침(줄 너비로 늘어나던 것 — S6 ‘보내는 중’도 같은 문제였음). S1 [내 수업 목록] 버튼은 은재 할 일(`docs/은재_할일.md`) — 넣기 전까지 앱에서 S4로 들어갈 길이 없다.
    - **임시 위젯 교체 완료(2026-12-07)**: S4·S6·S7·S9와 탭 틀의 임시 위젯을 은재 `ClassTabBar`·`ListRow`·`AppBadge`·`InfoCard`(S9 결론 카드는 `highlighted`)·`EmptyState`·`AppSkeleton`(PR #14~#19)으로 바꾸고 `temp_widgets.dart`를 지웠다. S4는 `ListRow`의 배지 자리 하나에 역할·상태 배지 두 개를 `Wrap`으로 묶어 넘긴다. 메모 시트 슬라이드 칸은 숫자 키보드·숫자만, 질문 칸은 4줄 높이 칸(`kQuestionFieldMaxLines`). S6 [메모 추가]는 `IntrinsicWidth`로 감싼다 — `ListRow` 오른쪽 칸에 최대 너비가 있어 `AppButton`이 그 너비까지 늘어나기 때문(은재 할 일로 넘김).
-5. **보안 규칙 배포 + 수동 점검표** (5장, 8장)
+5. **보안 규칙 배포 + 수동 점검표** (5장, 8장). 배포는 2026-11-30. **점검표 작성(2026-12-07)**: `docs/SECURITY_RULES_CHECK.md` — 콘솔 규칙 플레이그라운드로 31줄(필수 ①~④ + 앱에 필요한 허용 요청), 준비 문서·정리 방법 포함. **실행 완료(2026-12-07): 31줄 모두 기대와 같음(필수 ①~④ 확인)** — 27줄은 콘솔, 콘솔이 시각 값을 제대로 보내지 않는 4줄(M1·M3·Q1·Q2)은 에뮬레이터
 
 ## 10. 변경 기록
 
@@ -290,3 +291,6 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-12-06 | 0.2 | 9장 4번 ①: S9 요약 리포트 내용 완성(빈 틀 교체). 테스트 140개 |
 | 2026-12-07 | 0.2 | 9장 4번 ②: S4 내 수업 목록·D4 이동, 7장 S5·S8 뒤로 가기를 `pop`으로. 테스트 148개 |
 | 2026-12-07 | 0.2 | 9장 4번: 임시 위젯을 은재 위젯으로 교체, 2장 표에서 `temp_widgets` 지움. 테스트 163개 |
+| 2026-12-07 | 0.2 | 5장·8장·9장 5번: 보안 규칙 수동 점검 방법을 콘솔 규칙 플레이그라운드로(사용자 결정), 점검표 `SECURITY_RULES_CHECK.md` 작성 |
+| 2026-12-07 | 0.2 | 5장·9장 5번: 점검표 실행 결과(27줄 기대와 같음, 4줄 판정 못 함) |
+| 2026-12-07 | 0.2 | 5장·9장 5번: 남은 4줄을 에뮬레이터로 확인, 점검표 31줄 완료 |
