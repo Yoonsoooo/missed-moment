@@ -175,20 +175,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && !_ending) Navigator.of(sheetContext).pop(false);
         },
-        child: ConfirmSheet(
-          title: '수업을 종료할까요?',
-          message: '학생들은 더 기록할 수 없어요',
-          cancelLabel: '취소',
-          confirmLabel: '종료하기',
-          onConfirm: () async {
-            _ending = true;
-            try {
-              await classes.endClass(_room.id);
-            } finally {
-              _ending = false;
-            }
-          },
-          errorMessage: '수업을 종료하지 못했어요. 다시 시도해 주세요',
+        // ConfirmSheet는 위쪽 여백을 손잡이에 맡긴다. 이 시트만 손잡이가 없어서 여기서 여백을 준다(DESIGN 7.10 예외).
+        child: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s24),
+          child: ConfirmSheet(
+            title: '수업을 종료할까요?',
+            message: '학생들은 더 기록할 수 없어요',
+            cancelLabel: '취소',
+            confirmLabel: '종료하기',
+            onConfirm: () async {
+              _ending = true;
+              try {
+                await classes.endClass(_room.id);
+              } finally {
+                _ending = false;
+              }
+            },
+            errorMessage: '수업을 종료하지 못했어요. 다시 시도해 주세요',
+          ),
         ),
       ),
     );
