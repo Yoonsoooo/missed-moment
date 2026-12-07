@@ -10,6 +10,7 @@ import 'package:missed_moment/screens/dashboard_screen.dart';
 import 'package:missed_moment/services/fake_backend.dart';
 import 'package:missed_moment/services/models.dart';
 import 'package:missed_moment/services/services.dart';
+import 'package:missed_moment/theme/app_spacing.dart';
 import 'package:missed_moment/theme/app_theme.dart';
 import 'package:missed_moment/widgets/app_button.dart';
 import 'package:provider/provider.dart';
@@ -143,6 +144,15 @@ void main() {
     await settle(tester);
     expect(find.text('수업을 종료할까요?'), findsNothing);
     expect((await stored(tester))!.status, ClassStatus.live);
+  });
+
+  testWidgets('종료 확인 시트는 손잡이가 없어도 제목 위에 여백이 있다 (DESIGN 7.10)', (tester) async {
+    await openDashboard(tester);
+    await tester.tap(find.text('수업 종료'));
+    await settle(tester);
+    final sheetTop = tester.getTopLeft(find.byType(BottomSheet)).dy;
+    final titleTop = tester.getTopLeft(find.text('수업을 종료할까요?')).dy;
+    expect(titleTop - sheetTop, AppSpacing.s24);
   });
 
   testWidgets('[종료하기] → 수업 종료 저장 → S9로 교체 (S8.ending)', (tester) async {
