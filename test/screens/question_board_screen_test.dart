@@ -12,6 +12,7 @@ import 'package:missed_moment/services/models.dart';
 import 'package:missed_moment/services/services.dart';
 import 'package:missed_moment/theme/app_theme.dart';
 import 'package:missed_moment/widgets/app_button.dart';
+import 'package:missed_moment/widgets/question_sheet.dart';
 import 'package:provider/provider.dart';
 
 /// 화면 전환·바텀시트 애니메이션이 끝날 만큼 시간을 흘린다(S5는 1초마다 다시 그려 pumpAndSettle이 끝나지 않음).
@@ -113,6 +114,22 @@ void main() {
     await tester.pump();
     expect(find.text('10/$kMaxQuestionLength'), findsOneWidget);
     expect(tester.widget<AppButton>(postButton()).onPressed, isNotNull);
+  });
+
+  testWidgets('질문 입력칸은 여러 줄 칸, 긴 질문도 다음 줄로 넘어가며 칸 높이는 그대로 (S7.writing)', (tester) async {
+    await openClass(tester);
+    await goQuestions(tester);
+    await tester.tap(find.text('질문 쓰기'));
+    await settle(tester);
+
+    final field = find.byType(TextField);
+    expect(tester.widget<TextField>(field).maxLines, kQuestionFieldMaxLines);
+    final empty = tester.getSize(field).height;
+    await tester.enterText(field, '재귀 함수가 언제 끝나는지 기저 조건을 어떻게 정하는지 예시와 함께 다시 설명해 주실 수 있나요? ' * 2);
+    await tester.pump();
+    expect(tester.getSize(field).height, empty, reason: '쓰는 동안 시트가 들썩이지 않음');
+    // 한 줄 칸(maxLines 1)과 달리 여러 줄 칸은 한 줄 높이보다 크다.
+    expect(empty, greaterThan(tester.getSize(find.text('질문 남기기').first).height * 2));
   });
 
   testWidgets('질문을 남기면 시트가 닫히고 맨 위에 + 토스트 (S7.posted)', (tester) async {

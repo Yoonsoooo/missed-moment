@@ -11,7 +11,7 @@
 //   - 기록·질문은 실시간 구독이라 진행 중에 들어오면 숫자가 바로 바뀐다(S9.in_progress).
 // 집계 규칙은 화면이 아니라 miss_rules.dart의 순수 함수(bucketize·topBuckets·isTooFew·questionsByLikes)가 한다.
 // 상태 목록: SCREEN_STATES.yaml S9.
-// 목록 한 줄·카드·빈 상태·스켈레톤은 은재 위젯이 생길 때까지 temp_widgets.dart의 임시 위젯을 쓴다(DECISIONS W1).
+// 목록 한 줄·카드·빈 상태·스켈레톤은 은재 공통 위젯(lib/widgets — ListRow·InfoCard·EmptyState·AppSkeleton)을 쓴다(DECISIONS W1).
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:async';
@@ -28,8 +28,11 @@ import '../theme/app_effects.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_skeleton.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/info_card.dart';
+import '../widgets/list_row.dart';
 import '../widgets/top_header.dart';
-import 'temp_widgets.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key, required this.room, this.inProgress = false});
@@ -193,9 +196,9 @@ class _ConclusionCard extends StatelessWidget {
       container: true,
       label: '가장 많이 놓친 구간, ${hhmm(peak.minute)}, 슬라이드 ${peak.topSlide}, ${peak.students}명',
       excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.all(AppLayout.cardPadding),
-        decoration: BoxDecoration(color: AppColors.blockInk, borderRadius: BorderRadius.circular(AppRadius.lg)),
+      // highlighted: 진한 결론 카드(block-ink 바탕·선 없음, DESIGN 7.9).
+      child: InfoCard(
+        highlighted: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -220,7 +223,7 @@ class _TooFewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const EmptyStateTemp(
+    return const EmptyState(
       icon: Icons.bar_chart,
       title: '아직 기록이 적어요',
       message: '학생들이 더 기록하면 많이 놓친 구간을 보여 드릴게요',
@@ -240,7 +243,7 @@ class _StatTile extends StatelessWidget {
       container: true,
       label: '$label $value',
       excludeSemantics: true,
-      child: CardTemp(
+      child: InfoCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -279,7 +282,7 @@ class _BucketRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListRowTemp(
+    return ListRow(
       leadingColor: AppColors.blockProfessor,
       leading: _rank(rank),
       title: '슬라이드 ${bucket.topSlide}',
@@ -288,7 +291,6 @@ class _BucketRow extends StatelessWidget {
         '${bucket.students}명',
         style: AppText.tabular(AppText.body1Strong).copyWith(color: AppColors.ink),
       ),
-      onTap: null,
     );
   }
 }
@@ -301,7 +303,7 @@ class _QuestionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListRowTemp(
+    return ListRow(
       leadingColor: AppColors.blockProfessor,
       leading: _rank(rank),
       title: question.text,
@@ -310,7 +312,6 @@ class _QuestionRow extends StatelessWidget {
         '공감 ${question.likeCount}',
         style: AppText.tabular(AppText.body2).copyWith(color: AppColors.inkSecondary, fontWeight: FontWeight.w600),
       ),
-      onTap: null,
     );
   }
 }
@@ -325,8 +326,8 @@ class _ReportSkeleton extends StatelessWidget {
       padding: EdgeInsets.only(top: AppSpacing.s24),
       child: Column(
         children: [
-          SkeletonTemp(shape: SkeletonShape.card, count: 1),
-          SkeletonTemp(shape: SkeletonShape.listRow),
+          AppSkeleton(shape: AppSkeletonShape.card, count: 1),
+          AppSkeleton(shape: AppSkeletonShape.listRow),
         ],
       ),
     );

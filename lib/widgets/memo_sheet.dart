@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/miss_rules.dart';
 import '../services/models.dart';
@@ -119,6 +120,9 @@ class _MemoSheetState extends State<MemoSheet> {
                 helperText: '$kMinSlide~$kMaxSlide 숫자만 써 주세요',
                 errorText: _slideError,
                 maxLength: kSlideDigits,
+                // 숫자 키보드를 띄우고 숫자만 받는다. 범위(1~999)는 저장할 때 따로 검사한다.
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (_) {
                   if (_slideError != null) setState(() => _slideError = null);
                 },

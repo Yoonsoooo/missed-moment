@@ -9,7 +9,7 @@
 //     토스트가 하단 CTA 위에 뜨게 하려고(DESIGN 7.10). 누르면 질문 시트(question_sheet.dart, D5).
 //   - 이름은 어디에도 보이지 않는다(익명, PRD N1).
 // 상태 목록: SCREEN_STATES.yaml S7.
-// 카드·빈 상태·스켈레톤은 은재 위젯이 생길 때까지 temp_widgets.dart의 임시 위젯을 쓴다(DECISIONS W1).
+// 카드·빈 상태·스켈레톤은 은재 공통 위젯(lib/widgets — InfoCard·EmptyState·AppSkeleton)을 쓴다(DECISIONS W1).
 // ─────────────────────────────────────────────────────────────
 
 import 'dart:async';
@@ -26,9 +26,11 @@ import '../theme/app_effects.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_skeleton.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/info_card.dart';
 import '../widgets/top_header.dart';
-import 'temp_widgets.dart';
 
 class QuestionBoardScreen extends StatefulWidget {
   const QuestionBoardScreen({super.key, required this.room, required this.studentId});
@@ -114,9 +116,9 @@ class _QuestionBoardScreenState extends State<QuestionBoardScreen> {
               if (_failed)
                 _ErrorState(onRetry: () => setState(_subscribe))
               else if (questions == null)
-                (_showSkeleton ? const SkeletonTemp(shape: SkeletonShape.card) : const SizedBox.shrink())
+                (_showSkeleton ? const AppSkeleton(shape: AppSkeletonShape.card) : const SizedBox.shrink())
               else if (questions.isEmpty)
-                const EmptyStateTemp(
+                const EmptyState(
                   icon: Icons.forum_outlined,
                   title: '아직 질문이 없어요',
                   message: '궁금한 점을 익명으로 남겨 보세요',
@@ -149,7 +151,7 @@ class _QuestionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CardTemp(
+    return InfoCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
