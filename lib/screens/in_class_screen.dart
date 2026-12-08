@@ -288,15 +288,21 @@ class _MissTabState extends State<_MissTab> {
           );
       // 서버 응답은 기다리지 않는다(ARCHITECTURE 6.2, Q28 ②) — 끊겨 있어도 바로 ‘기록됨’.
       // 서버가 나중에 거절했을 때만 알려 준다(거절된 기록은 저장소가 목록에서 되돌린다).
-      unawaited(result.sent.catchError((Object _) => _recordFailed()));
+      unawaited(result.sent.catchError(_recordFailed));
       if (mounted) setState(() => _undoable = result.record);
-    } catch (_) {
-      _recordFailed();
+    } catch (e) {
+      _recordFailed(e);
     }
   }
 
-  void _recordFailed() {
+  void _recordFailed(Object error) {
     if (!mounted) return;
+    // 끊긴 동안 누른 기록이 수업이 끝난 뒤에 닿아 거절됨(REVIEW R4). 다시 누를 수 없으니 끝났다고만 알린다.
+    if (error is ClassEndedException) {
+      setState(() => _undoable = null);
+      showAppToast(context, '수업이 끝나서 저장하지 못했어요');
+      return;
+    }
     // 저장 실패면 잠금을 풀어 다시 누를 수 있게
     setState(() {
       _cooldownUntil = null;

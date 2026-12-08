@@ -129,6 +129,7 @@ class MissResult {
 
   /// 서버가 받으면 끝나는 Future(Q28 ②). **기다리지 않는다** — 끊겼으면 다시 연결될 때까지 끝나지 않는다.
   /// 서버가 거절하면 오류로 끝나므로, 화면은 `.catchError`로 토스트만 띄운다(S5 ‘기록하지 못했어요’).
+  /// 수업이 이미 끝나서 거절됐으면 ClassEndedException(services.dart).
   final Future<void> sent;
 }
 

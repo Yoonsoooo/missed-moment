@@ -38,12 +38,15 @@ import '../widgets/list_row.dart';
 import '../widgets/top_header.dart';
 
 class ReportScreen extends StatefulWidget {
-  const ReportScreen({super.key, required this.room, this.inProgress = false});
+  const ReportScreen({super.key, required this.room, this.inProgress = false, this.clock = DateTime.now});
 
   final ClassRoom room;
 
   /// 수업 진행 중에 [리포트 보기]로 들어왔는가(S9.in_progress). false면 수업 종료 뒤.
   final bool inProgress;
+
+  /// 지금 시각을 주는 함수(테스트에서 바꿔 끼움). 시각이 틀린 기록을 거르는 데 쓴다.
+  final DateTime Function() clock;
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -146,7 +149,13 @@ class _ReportScreenState extends State<ReportScreen> {
           else if (misses == null || questions == null)
             (_showSkeleton ? const _ReportSkeleton() : const SizedBox.shrink())
           else
-            _ReportBody(misses: misses, questions: questions, explained: _explained, onExplain: _setExplained),
+            _ReportBody(
+              // 폰 시계가 크게 틀린 학생의 기록은 뺀다 — 대시보드(S8)와 같은 기준(REVIEW R5).
+              misses: plausibleRecords(misses, classStart: widget.room.createdAt, now: widget.clock()),
+              questions: questions,
+              explained: _explained,
+              onExplain: _setExplained,
+            ),
         ],
       ),
     );

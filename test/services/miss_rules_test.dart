@@ -68,6 +68,47 @@ void main() {
     test('0명은 급증이 아님', () => expect(isSpike(0, 0), isFalse));
   });
 
+  group('폰 시계가 틀린 기록 (REVIEW R5)', () {
+    final start = t0;
+    final now = t0.add(const Duration(minutes: 30));
+    List<String> kept(List<MissRecord> records) =>
+        plausibleRecords(records, classStart: start, now: now).map((r) => r.studentId).toList();
+
+    test('수업 시작 전·지금보다 한참 뒤의 기록은 빼고, 5분까지는 봐준다', () {
+      expect(
+        kept([
+          rec('정상', now),
+          rec('정상2', start),
+          rec('5분 느림', start.subtract(kClockTolerance)),
+          rec('6분 느림', start.subtract(const Duration(minutes: 6))),
+          rec('1년 느림', start.subtract(const Duration(days: 365))),
+          rec('5분 빠름', now.add(kClockTolerance)),
+          rec('6분 빠름', now.add(const Duration(minutes: 6))),
+        ]),
+        ['정상', '정상2', '5분 느림', '5분 빠름'],
+      );
+    });
+
+    test('한 명이 여러 번 눌러도 한 명으로 본다', () {
+      final late = now.add(const Duration(hours: 1));
+      expect(kept([for (var i = 0; i < 5; i++) rec('빠름', late), rec('a', now), rec('b', now)]), ['a', 'b']);
+    });
+
+    test('절반 넘는 학생이 앞서 있으면 교수님 시계가 틀린 것이라 빼지 않는다', () {
+      final late = now.add(const Duration(minutes: 20));
+      expect(kept([rec('a', late), rec('b', late), rec('c', now)]), ['a', 'b', 'c']);
+      expect(kept([rec('a', late), rec('b', now)]), ['b'], reason: '딱 절반이면 뺀다');
+    });
+
+    test('아주 오래된 기록이 있어도 그래프는 마지막 15칸만 바로 만든다', () {
+      final watch = Stopwatch()..start();
+      final bars = timeline(bucketize([rec('a', t0.subtract(const Duration(days: 365 * 20))), rec('b', t0)]), t0);
+      expect(bars, hasLength(kChartMinutes));
+      expect(bars.last.students, 1);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+    });
+  });
+
   group('인원 문구 (P5)', () {
     test('이번 구간에 내가 안 눌렀으면 숫자 없음', () {
       expect(countMessage(studentsNow: 5, iPressedThisMinute: false), isNull);

@@ -126,11 +126,12 @@ class FakeBackend implements ClassService, MissService, QuestionService {
 
   /// 기다리지 않는 쓰기의 ‘서버로 보내기’ 흉내. 호출 전에 이미 기기(메모리)에 반영돼 있어야 한다.
   /// - 끊겨 있으면 다시 연결될 때까지 끝나지 않는다.
-  /// - 서버가 거절하면([rejected] 또는 [rejectNextWrite]) [undo]로 되돌리고 오류로 끝난다.
+  /// - 서버가 거절하면([rejection]이 오류를 주거나 [rejectNextWrite]) [undo]로 되돌리고 오류로 끝난다.
+  ///   [rejection]은 **서버에 닿는 순간** 부른다 — 끊긴 동안 누른 기록은 다시 연결됐을 때의 수업 상태로 판단된다(REVIEW R4).
   /// 돌려주는 Future는 ignore()로 ‘처리됨’ 표시를 해 둔다 — 화면이 오류를 받지 않아도 앱이 멈추지 않고,
   /// `.catchError`를 붙인 화면은 그대로 오류를 받는다.
-  Future<void> _send({required void Function() undo, bool rejected = false}) {
-    final reject = rejected || rejectNextWrite;
+  Future<void> _send({required void Function() undo, Object? Function()? rejection}) {
+    final rejectThis = rejectNextWrite;
     rejectNextWrite = false;
     _changes.add(null); // 기기에 반영된 내용을 구독 중인 화면에 바로 알림
     final sent = () async {
@@ -140,10 +141,11 @@ class FakeBackend implements ClassService, MissService, QuestionService {
         await c.future;
       }
       await _delay(latency);
-      if (reject) {
+      final error = rejectThis ? StateError('FAKE: 서버가 거절했어요') : rejection?.call();
+      if (error != null) {
         undo();
         _changes.add(null);
-        throw StateError('FAKE: 서버가 거절했어요');
+        throw error;
       }
     }();
     sent.ignore();
@@ -157,7 +159,13 @@ class FakeBackend implements ClassService, MissService, QuestionService {
     return f;
   }
 
-  bool _isLive(String classId) => _classes[classId]?.status == ClassStatus.live;
+  /// 끝난 수업이면 보안 규칙이 거절한다(ARCHITECTURE 5장).
+  Object? _rejectIfEnded(String classId) =>
+      _classes[classId]?.status == ClassStatus.live ? null : StateError('FAKE: 끝난 수업이라 서버가 거절했어요');
+
+  /// FAKE: 이 기기가 끊긴 동안 교수님이 다른 기기에서 수업을 끝낸 상황. 다시 연결될 때([online] = true) 화면에 알려진다.
+  void endClassElsewhere(String classId) =>
+      _classes[classId] = _classes[classId]!.copyWith(status: ClassStatus.ended);
 
   /// 내 수업 목록 맨 앞에 넣는다. 같은 수업이 이미 있으면 빼고 다시 넣는다(최근 순, A4).
   void _addMyClass(String uid, MyClassEntry entry) {
@@ -280,7 +288,11 @@ class FakeBackend implements ClassService, MissService, QuestionService {
     );
     list.add(record);
     // 끝난 수업의 기록은 서버(보안 규칙)가 거절한다(ARCHITECTURE 5장).
-    final sent = _send(undo: () => list.removeWhere((r) => r.id == record.id), rejected: !_isLive(classId));
+    final sent = _send(
+      // 다시 연결되면 목록이 새것으로 바뀌므로([online]) 되돌릴 때 다시 찾는다.
+      undo: () => _misses[classId]!.removeWhere((r) => r.id == record.id),
+      rejection: () => _rejectIfEnded(classId) == null ? null : const ClassEndedException(), // Firebase 구현과 같은 오류
+    );
     return MissResult(record: record, counted: counted, sent: sent);
   }
 
@@ -295,7 +307,7 @@ class FakeBackend implements ClassService, MissService, QuestionService {
       undo: () => _misses[classId]!
         ..add(record)
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
-      rejected: !_isLive(classId),
+      rejection: () => _rejectIfEnded(classId),
     );
   }
 
@@ -312,8 +324,9 @@ class FakeBackend implements ClassService, MissService, QuestionService {
     final before = list[i];
     list[i] = before.copyWith(slide: slide);
     return _send(undo: () {
-      final j = list.indexWhere((r) => r.id == missId);
-      if (j >= 0) list[j] = list[j].copyWith(slide: before.slide);
+      final latest = _misses[classId]!; // 다시 연결되면 목록이 새것으로 바뀐다([online])
+      final j = latest.indexWhere((r) => r.id == missId);
+      if (j >= 0) latest[j] = latest[j].copyWith(slide: before.slide);
     });
   }
 
@@ -352,7 +365,7 @@ class FakeBackend implements ClassService, MissService, QuestionService {
     final q = Question(id: 'q-${++_seq}', classId: classId, text: trimmed, createdAt: _clock(), likedBy: const {});
     list.add(q);
     // 끝난 수업에는 새 질문을 남길 수 없다(S7.class_ended) — 서버(보안 규칙)가 거절.
-    return _send(undo: () => list.removeWhere((e) => e.id == q.id), rejected: !_isLive(classId));
+    return _send(undo: () => list.removeWhere((e) => e.id == q.id), rejection: () => _rejectIfEnded(classId));
   }
 
   @override

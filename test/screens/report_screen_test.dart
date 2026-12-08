@@ -45,15 +45,20 @@ class _ControlledMisses extends Fake implements MissService {
 void main() {
   late FakeBackend backend;
   late ClassRoom room;
-  final now = DateTime(2026, 12, 6, 10, 0);
+  final start = DateTime(2026, 12, 6, 9, 0); // 수업을 만든 시각
+  late DateTime now;
 
-  setUp(() => backend = FakeBackend(latency: Duration.zero, random: Random(3), clock: () => now));
+  setUp(() {
+    now = start;
+    backend = FakeBackend(latency: Duration.zero, random: Random(3), clock: () => now);
+  });
 
   /// 9시 [minute]분 [second]초.
   DateTime at(int minute, [int second = 10]) => DateTime(2026, 12, 6, 9, minute, second);
 
   Future<void> makeClass(WidgetTester tester) async {
     room = (await tester.runAsync(() => backend.createClass(title: '자료구조', ownerId: 'prof')))!;
+    now = DateTime(2026, 12, 6, 10, 0); // 한 시간 뒤에 리포트를 봄
   }
 
   Future<void> miss(WidgetTester tester, String student, int slide, DateTime time) async {
@@ -85,7 +90,7 @@ void main() {
         Provider<MissService>.value(value: misses ?? backend),
         Provider<QuestionService>.value(value: backend),
       ],
-      child: MaterialApp(theme: AppTheme.light, home: ReportScreen(room: room, inProgress: inProgress)),
+      child: MaterialApp(theme: AppTheme.light, home: ReportScreen(room: room, inProgress: inProgress, clock: () => now)),
     ));
     await settle(tester);
   }
@@ -121,6 +126,22 @@ void main() {
     expect(find.text('09:01'), findsOneWidget);
     expect(find.text('09:04'), findsOneWidget);
     expect(find.text('2명'), findsNWidgets(2));
+  });
+
+  testWidgets('폰 시계가 크게 틀린 학생의 기록은 구간·인원에서 뺀다 (S9.success, REVIEW R5)', (tester) async {
+    await makeClass(tester);
+    for (final s in ['a', 'b', 'c']) {
+      await miss(tester, s, 5, at(2));
+    }
+    await miss(tester, 'slow', 8, start.subtract(const Duration(days: 365)));
+    await miss(tester, 'fast', 9, now.add(const Duration(hours: 1)));
+    await open(tester);
+
+    expect(find.text('슬라이드 5 · 3명'), findsOneWidget);
+    expect(find.text('슬라이드 8'), findsNothing);
+    expect(find.text('슬라이드 9'), findsNothing);
+    expect(find.text('4명'), findsNothing);
+    expect(find.text('5명'), findsNothing);
   });
 
   testWidgets('기록이 3건 미만이면 결론 카드 대신 안내, 있는 기록은 아래에 그대로 (S9.too_few, P8)', (tester) async {

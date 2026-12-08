@@ -172,7 +172,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _openReport() {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReportScreen(room: _room, inProgress: true)));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReportScreen(room: _room, inProgress: true, clock: widget.clock)));
   }
 
   /// [수업 종료] → 확인 바텀시트(S8.end_confirm) → 종료 저장(S8.ending) → S9로 교체(USER_FLOW 4장).
@@ -212,7 +212,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
     if (ended != true || !mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => ReportScreen(room: _room.copyWith(status: ClassStatus.ended))),
+      MaterialPageRoute(builder: (_) => ReportScreen(room: _room.copyWith(status: ClassStatus.ended), clock: widget.clock)),
     );
   }
 
@@ -236,7 +236,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bars = timeline(bucketize(_records), widget.clock());
+    final now = widget.clock();
+    // 폰 시계가 크게 틀린 학생의 기록은 그래프에서 뺀다(REVIEW R5).
+    final bars = timeline(bucketize(plausibleRecords(_records, classStart: _room.createdAt, now: now)), now);
     final peak = peakBucket(bars);
     final ended = _room.status == ClassStatus.ended;
     // P4: 끊겨 있으면 슬라이드 버튼을 막는다 — 눌러도 학생에게 전달되지 않아 번호가 어긋난다.

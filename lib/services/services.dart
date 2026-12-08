@@ -41,6 +41,15 @@ const Duration kServerTimeout = Duration(seconds: 10);
 /// 앱을 막 켰을 때 캐시 값이 먼저 와서 잠깐 false가 되는 것을 끊김으로 보지 않으려고 둔다(ARCHITECTURE 6.3).
 const Duration kOfflineGrace = Duration(seconds: 2);
 
+/// 수업이 이미 끝나서 서버가 기록을 받지 않음. 끊긴 동안 누른 기록이 수업이 끝난 뒤에 보내질 때 생긴다(S5.class_ended, REVIEW R4).
+/// [MissResult.sent]가 이 오류로 끝나면 화면은 ‘다시 눌러 주세요’가 아니라 끝났다고 알린다 — 다시 누를 버튼이 없다.
+class ClassEndedException implements Exception {
+  const ClassEndedException();
+
+  @override
+  String toString() => '수업이 끝나서 기록을 받지 않아요';
+}
+
 /// 익명 로그인(F1). 이름·이메일을 묻지 않는다.
 abstract class AuthService {
   /// 로그인한 익명 ID. 아직 로그인 전이면 null.

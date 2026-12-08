@@ -95,6 +95,19 @@ void main() {
     expect(find.text('최근 15분 동안 놓친 학생이 없어요'), findsNothing);
   });
 
+  testWidgets('한 학생의 폰 시계가 1시간 빠르거나 1년 느려도 다른 학생의 그래프가 그대로 보인다 (S8.live, REVIEW R5)', (tester) async {
+    await openDashboard(tester);
+    for (final s in ['s1', 's2']) {
+      backend.recordMiss(classId: room.id, studentId: s, slide: 1, at: now);
+    }
+    backend.recordMiss(classId: room.id, studentId: 'fast', slide: 7, at: now.add(const Duration(hours: 1)));
+    backend.recordMiss(classId: room.id, studentId: 'slow', slide: 8, at: now.subtract(const Duration(days: 365)));
+    await settle(tester);
+
+    expect(find.text('지금 슬라이드 1에서 가장 많이 놓쳤어요'), findsOneWidget);
+    expect(tester.widget<MissChart>(find.byType(MissChart)).bars.map((b) => b.students), [2]);
+  });
+
   testWidgets('[다음]/[이전]을 누르면 번호가 바로 바뀌고 학생 쪽 수업 정보에도 저장된다 (S8.slide_changed, R3)', (tester) async {
     await openDashboard(tester);
     await tester.tap(find.text('다음 슬라이드'));
