@@ -67,6 +67,7 @@ classes/{classId}                                [지금]
   ownerId        string  만든 교수님 uid
   currentSlide   int     현재 슬라이드 (1부터)
   status         string  'live' | 'ended' (D2)
+  explainedSlides array<int>  교수님이 ‘설명 완료’한 슬라이드 (FB2). 없으면 빈 목록으로 봄
   createdAt      timestamp  서버 시각
 
 classes/{classId}/participants/{uid}             [지금] 참여 인원(P6). 문서 ID = 학생 uid
@@ -85,7 +86,7 @@ classes/{classId}/questions/{questionId}         [단계 9] 질문 (F7, A3)
   createdAt      timestamp  기기 시각
 
 users/{uid}/classes/{classId}                    [단계 9] 내 수업 목록 (F9, A4)
-  role           string  'student' | 'professor'
+  role           string  'student' | 'professor' — 만든 교수님이 자기 코드로 참여해도 'professor' 그대로
   title          string  수업 이름 (목록 표시용 복사본)
   joinedAt       timestamp  참여·개설 시각 (최근 순 정렬)
 
@@ -135,10 +136,12 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | | `watchClass(classId)` | `Stream<ClassRoom>` | [지금] |
 | | `watchParticipantCount(classId)` | `Stream<int>` | [지금] |
 | | `setSlide(classId, slide)` | `Future<void>` (1~999, 기다리지 않음) | [단계 9] S8 |
+| | `setExplained(classId, slide, explained)` | `Future<void>` (기다리지 않음) — `arrayUnion`/`arrayRemove` | S9, FB2 |
 | | `endClass(classId)` | `Future<void>` | [단계 9] S8 |
 | | `watchMyClasses(uid)` | `Stream<List<MyClassEntry>>` 최근 순 | [단계 9] S4 |
 | | `watchOnline(classId)` | `Stream<bool>` 서버 연결 여부(6.3) | [단계 9] G1·P4·S8, Q28 ① |
 | `MissService` | `recordMiss(classId, studentId, slide, at)` | `Future<MissResult>` — 서버를 기다리지 않고 바로 끝남, 서버 응답은 `sent` | [지금] → 6.2대로 고침 |
+| | `cancelMiss(classId, missId)` | `Future<void>` (기다리지 않음) | S5, FB3 |
 | | `watchMisses(classId)` | `Stream<List<MissRecord>>` | [지금] |
 | | `updateMissSlide(classId, missId, slide)` | `Future<void>` (1~999) | [단계 9] S6, A2 |
 | | `watchNotes(uid, classId)` | `Stream<Map<String, Note>>` (키 = missId) | [단계 9] S6, A1 |
@@ -176,13 +179,15 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 
 ## 5. 보안 규칙 (`firestore.rules`) [단계 9에서 추가할 부분]
 
-원칙(지금과 같음): **로그인한 사람만 읽고, 내 것만 쓰고, 기록은 지우지 않는다.**
+원칙: **로그인한 사람만 읽고, 내 것만 쓰고, 기록은 지우지 않는다.** 예외는 방금 잘못 누른 내 기록 취소(FB3)뿐이다.
+
+> **2026-12-08 규칙(FB2·FB3)은 아직 배포하지 않았다.** 배포 전에는 [설명 완료]와 [방금 기록 취소]를 서버가 거절한다.
 
 | 경로 | 읽기 | 만들기 | 고치기 | 지우기 |
 |---|---|---|---|---|
-| `classes` | 로그인 | 내가 owner, 1~30자, 6자리, live·슬라이드 1 [지금] | owner만, `currentSlide`·`status`만 [지금] + `currentSlide` 1~999 | 막음 |
+| `classes` | 로그인 | 내가 owner, 1~30자, 6자리, live·슬라이드 1 [지금] | owner만, `currentSlide`·`status`·`explainedSlides`(FB2, 999개까지)만 + `currentSlide` 1~999 | 막음 |
 | `participants/{uid}` | 로그인 | 문서 ID = 나 [지금] | 같음 | 막음 |
-| `misses` | 로그인 | 내 uid, 칸 4개, 슬라이드 1~999 [지금] + **수업이 live일 때만** | **내 기록의 `slide`만, 1~999** (A2) | 막음 |
+| `misses` | 로그인 | 내 uid, 칸 4개, 슬라이드 1~999 [지금] + **수업이 live일 때만** | **내 기록의 `slide`만, 1~999** (A2) | **내 기록, 누른 지 5분 안, 수업이 live일 때만** (FB3) |
 | `questions` | 로그인 | `authorId` = 나, 1~200자, `likedBy == []`, **수업이 live일 때만**(S7.class_ended) | **`likedBy`만, 추가·삭제되는 값이 내 uid 하나뿐일 때** (A3) | 막음 |
 | `users/{uid}/classes` | 나만 | 나만, 칸 3개 | 나만 | 막음 |
 | `users/{uid}/notes` | **나만** (A1) | 나만, 메모 0~200자 | 나만 | 나만 |
@@ -314,3 +319,5 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-12-07 | 0.2 | 5장·9장 5번: 점검표 실행 결과(27줄 기대와 같음, 4줄 판정 못 함) |
 | 2026-12-07 | 0.2 | 5장·9장 5번: 남은 4줄을 에뮬레이터로 확인, 점검표 31줄 완료 |
 | 2026-12-07 | 0.2 | 8.1 추가: 실제 Firebase 1차 확인 결과(브라우저 탭 2개). S8 종료 확인 시트 여백 고침. 테스트 164개 |
+| 2026-12-08 | 0.2 | 3.1 `users/{uid}/classes.role`: 교수님이 자기 수업에 참여해도 역할을 학생으로 덮어쓰지 않음(REVIEW R3). 테스트 166개 |
+| 2026-12-08 | 0.2 | 학우 피드백: 3.1 `explainedSlides`, 4.1 `setExplained`·`cancelMiss`, 5장 규칙(배포 전). 테스트 178개 |

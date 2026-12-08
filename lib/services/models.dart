@@ -20,6 +20,7 @@ class ClassRoom {
     required this.currentSlide,
     required this.status,
     required this.createdAt,
+    this.explainedSlides = const {},
   });
 
   final String id;
@@ -36,7 +37,14 @@ class ClassRoom {
   final ClassStatus status;
   final DateTime createdAt;
 
-  ClassRoom copyWith({int? currentSlide, ClassStatus? status}) => ClassRoom(
+  /// 교수님이 리포트(S9)에서 ‘설명 완료’로 표시한 슬라이드 번호들(학우 피드백 FB2). 학생 S6 줄에 배지로 보인다.
+  final Set<int> explainedSlides;
+
+  /// 이 사람의 내 수업 목록(S4)에 적을 역할. 만든 사람은 자기 코드로 다시 들어와도 교수님이다 —
+  /// 학생으로 덮어쓰면 S4에서 대시보드·리포트로 돌아갈 수 없다.
+  ClassRole roleOf(String uid) => uid == ownerId ? ClassRole.professor : ClassRole.student;
+
+  ClassRoom copyWith({int? currentSlide, ClassStatus? status, Set<int>? explainedSlides}) => ClassRoom(
         id: id,
         title: title,
         code: code,
@@ -44,6 +52,7 @@ class ClassRoom {
         currentSlide: currentSlide ?? this.currentSlide,
         status: status ?? this.status,
         createdAt: createdAt,
+        explainedSlides: explainedSlides ?? this.explainedSlides,
       );
 }
 

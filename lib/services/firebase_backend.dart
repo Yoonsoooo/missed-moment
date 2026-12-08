@@ -3,7 +3,7 @@
 //
 // services.dart의 모양을 그대로 구현한다. 화면 코드는 fake_backend.dart를 쓸 때와 똑같다.
 // Firestore 구조(정본: ARCHITECTURE 3.1):
-//   classes/{classId}                      title, code, ownerId, currentSlide, status('live'|'ended'), createdAt
+//   classes/{classId}                      title, code, ownerId, currentSlide, status('live'|'ended'), createdAt, explainedSlides[]
 //   classes/{classId}/participants/{uid}   joinedAt                              ← 참여 인원(P6 급증 기준)
 //   classes/{classId}/misses/{missId}      studentId, slide, createdAt, minute   ← ‘놓쳤어요’ 기록
 //   classes/{classId}/questions/{qid}      text, authorId, likedBy[], createdAt  ← 익명 질문·공감(A3)
@@ -104,6 +104,10 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
       status: d['status'] == 'ended' ? ClassStatus.ended : ClassStatus.live,
       // 서버 시각이 아직 안 채워진 순간(방금 만든 문서)에는 지금 시각으로 대신한다.
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      // 예전에 만든 수업에는 이 칸이 없다 → 빈 목록.
+      explainedSlides: {
+        for (final n in ((d['explainedSlides'] as List?) ?? const []).whereType<num>()) n.toInt(),
+      },
     );
   }
 
@@ -193,7 +197,7 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
     final batch = _db.batch()
       ..set(_participants(room.id).doc(studentId), {'joinedAt': FieldValue.serverTimestamp()})
       ..set(_myClasses(studentId).doc(room.id), {
-        'role': 'student',
+        'role': room.roleOf(studentId).name, // 만든 교수님이면 'professor' 그대로, 아니면 'student'
         'title': room.title,
         'joinedAt': Timestamp.fromDate(DateTime.now()),
       });
@@ -212,6 +216,14 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
   Future<void> setSlide({required String classId, required int slide}) {
     checkSlide(slide);
     return _noWait(_classes.doc(classId).update({'currentSlide': slide}));
+  }
+
+  @override
+  Future<void> setExplained({required String classId, required int slide, required bool explained}) {
+    checkSlide(slide);
+    return _noWait(_classes.doc(classId).update({
+      'explainedSlides': explained ? FieldValue.arrayUnion([slide]) : FieldValue.arrayRemove([slide]),
+    }));
   }
 
   @override
@@ -265,6 +277,10 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
         MissRecord(id: ref.id, classId: classId, studentId: studentId, createdAt: time, slide: slide, pending: true);
     return MissResult(record: record, counted: counted, sent: sent);
   }
+
+  @override
+  Future<void> cancelMiss({required String classId, required String missId}) =>
+      _noWait(_misses(classId).doc(missId).delete());
 
   @override
   Stream<List<MissRecord>> watchMisses(String classId) => _misses(classId)

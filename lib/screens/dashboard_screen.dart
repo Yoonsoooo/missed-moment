@@ -7,7 +7,7 @@
 //   - 결론 한 줄: “지금 슬라이드 N에서 가장 많이 놓쳤어요”(DESIGN 7.11, P9의 구간 슬라이드).
 //   - 하단 [이전 슬라이드](weak) / [다음 슬라이드](fill) — 학생 화면 슬라이드 번호가 실시간으로 바뀐다(S8.slide_changed).
 //   - 위 오른쪽 글자 버튼 [리포트 보기] · [수업 종료](눈에 덜 띄게, 확인 바텀시트 — D2, DESIGN 7.15).
-//   - 급증 배너(X1, S8.spike_banner), 끊김 띠·마지막 업데이트·슬라이드 버튼 막기(S8.disconnected, P4).
+//   - 급증 배너(X1, S8.spike_banner)와 배너 끄기(그래프 아래 글자 버튼 — 학우 피드백 FB1), 끊김 띠·마지막 업데이트·슬라이드 버튼 막기(S8.disconnected, P4).
 //   - 뒤로 가기는 확인 바텀시트 뒤 S1로(S8.leave_confirm, USER_FLOW 4장). 나가도 수업은 계속된다.
 // 상태 목록: SCREEN_STATES.yaml S8.
 //
@@ -65,6 +65,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 지금 떠 있는 급증 배너의 구간. null이면 배너 없음.
   MinuteBucket? _spike;
+
+  /// 급증 배너를 띄울지(FB1). 교수님이 그래프 아래 버튼으로 끄고 켠다. 꺼도 그래프의 주황 막대는 그대로다.
+  /// 이 화면을 여는 동안만 기억한다 — 다음 수업에서 꺼진 줄 모르고 놓치지 않게.
+  bool _spikeAlerts = true;
 
   /// 배너를 이미 띄운 구간 — 같은 구간에서는 한 번만 띄운다(S8.spike_banner).
   DateTime? _spikeShownMinute;
@@ -129,6 +133,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 지금 1분 구간이 급증 기준(P6) 이상이면 배너를 띄운다. 같은 구간에서는 한 번만.
   /// 배너가 떠 있는 동안 인원이 늘면 숫자만 바꾼다. 10초 뒤 저절로 접힌다(DESIGN 7.10).
   void _checkSpike() {
+    if (!_spikeAlerts) return;
     final minute = minuteOf(widget.clock());
     final now = bucketize(_records.where((r) => minuteOf(r.createdAt) == minute));
     if (now.isEmpty || !isSpike(now.single.students, _participants)) return;
@@ -147,6 +152,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _closeSpike() {
     _spikeTimer?.cancel();
     setState(() => _spike = null);
+  }
+
+  void _toggleSpikeAlerts() {
+    _spikeTimer?.cancel();
+    setState(() {
+      _spikeAlerts = !_spikeAlerts;
+      _spike = null; // 끄면 떠 있던 배너도 바로 접는다
+    });
+    showAppToast(context, _spikeAlerts ? '급증 알림을 켰어요' : '급증 알림을 껐어요. 그래프에서 볼 수 있어요');
   }
 
   /// 슬라이드를 바꾼다. 서버 응답은 기다리지 않고(Q28 ②), 서버가 거절할 때만 알린다.
@@ -277,6 +291,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         lastUpdate: _showOffline ? _lastUpdate : null,
                       ),
                     ),
+                    if (!ended)
+                      Center(
+                        child: TextButton.icon(
+                          onPressed: _toggleSpikeAlerts,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.inkSecondary,
+                            minimumSize: const Size.square(AppSize.minTouchTarget),
+                          ),
+                          icon: Icon(_spikeAlerts ? Icons.notifications_off_outlined : Icons.notifications_outlined),
+                          label: Text(_spikeAlerts ? '급증 알림 끄기' : '급증 알림 켜기'),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -325,7 +351,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _ChartCard extends StatelessWidget {
   const _ChartCard({required this.bars, required this.peak, required this.participants, this.lastUpdate});
 
+  /// 최근 15분 막대. 비어 있으면 이 수업에 기록이 하나도 없다.
   final List<MinuteBucket> bars;
+
+  /// 막대 중 가장 많이 놓친 구간. null이면 최근 15분에 기록이 없다.
   final MinuteBucket? peak;
   final int participants;
   final DateTime? lastUpdate;
@@ -350,9 +379,17 @@ class _ChartCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.s12),
           ],
-          if (peak == null)
+          // 그래프는 최근 15분만 보여 준다. 기록이 하나도 없는 것(S8.empty)과 최근 15분만 조용한 것을 나눠서 말한다.
+          if (bars.isEmpty)
             const _EmptyChart()
-          else ...[
+          else if (peak == null) ...[
+            Text(
+              '최근 $kChartMinutes분 동안 놓친 학생이 없어요',
+              style: AppText.title3.copyWith(color: AppColors.ink),
+            ),
+            const SizedBox(height: AppSpacing.s20),
+            MissChart(bars: bars, participants: participants),
+          ] else ...[
             Text(
               '지금 슬라이드 ${peak.topSlide}에서 가장 많이 놓쳤어요',
               style: AppText.title3.copyWith(color: AppColors.ink),

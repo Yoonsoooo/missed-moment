@@ -5,6 +5,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:missed_moment/screens/dashboard_screen.dart';
 import 'package:missed_moment/services/fake_backend.dart';
@@ -13,6 +14,7 @@ import 'package:missed_moment/services/services.dart';
 import 'package:missed_moment/theme/app_spacing.dart';
 import 'package:missed_moment/theme/app_theme.dart';
 import 'package:missed_moment/widgets/app_button.dart';
+import 'package:missed_moment/widgets/miss_chart.dart';
 import 'package:provider/provider.dart';
 
 /// 화면 전환·바텀시트 애니메이션이 끝날 만큼 시간을 흘린다(S8은 1초마다 다시 그려 pumpAndSettle이 끝나지 않음).
@@ -25,10 +27,14 @@ Future<void> settle(WidgetTester tester) async {
 void main() {
   late FakeBackend backend;
   late ClassRoom room;
-  final now = DateTime(2026, 11, 30, 9, 23, 10);
+  final start = DateTime(2026, 11, 30, 9, 23, 10);
+  late DateTime now; // 테스트 안에서 시간을 앞으로 보낼 수 있다
   final nav = GlobalKey<NavigatorState>();
 
-  setUp(() => backend = FakeBackend(latency: Duration.zero, random: Random(5), clock: () => now));
+  setUp(() {
+    now = start;
+    backend = FakeBackend(latency: Duration.zero, random: Random(5), clock: () => now);
+  });
 
   /// 첫 화면(S1 대신) 위에 S8을 띄운다 — 뒤로 가기 테스트에서 첫 화면으로 돌아오는지 보려고.
   Future<void> openDashboard(WidgetTester tester) async {
@@ -61,6 +67,32 @@ void main() {
     expect(find.text('아직 놓친 학생이 없어요'), findsOneWidget);
     expect(button(tester, '이전 슬라이드').onPressed, isNull);
     expect(button(tester, '다음 슬라이드').onPressed, isNotNull);
+  });
+
+  testWidgets('기록이 있는데 최근 15분이 조용하면 ‘최근 15분 동안’으로 안내하고 그래프는 그대로, 다시 누르면 결론 한 줄 (S8.live, REVIEW R2)', (tester) async {
+    await openDashboard(tester);
+    Future<void> miss(String student) async {
+      backend.recordMiss(classId: room.id, studentId: student, slide: 1, at: now);
+      await settle(tester);
+    }
+
+    Future<void> goTo(int minutes) async {
+      now = start.add(Duration(minutes: minutes));
+      await tester.pump(const Duration(seconds: 1)); // 1초마다 다시 그림
+    }
+
+    await miss('s1');
+    await goTo(14); // 첫 기록이 그래프의 맨 왼쪽 막대
+    expect(find.text('지금 슬라이드 1에서 가장 많이 놓쳤어요'), findsOneWidget);
+
+    await goTo(15); // 첫 기록이 그래프 밖으로 나감
+    expect(find.text('아직 놓친 학생이 없어요'), findsNothing);
+    expect(find.text('최근 15분 동안 놓친 학생이 없어요'), findsOneWidget);
+    expect(find.byType(MissChart), findsOneWidget);
+
+    await miss('s2');
+    expect(find.text('지금 슬라이드 1에서 가장 많이 놓쳤어요'), findsOneWidget);
+    expect(find.text('최근 15분 동안 놓친 학생이 없어요'), findsNothing);
   });
 
   testWidgets('[다음]/[이전]을 누르면 번호가 바로 바뀌고 학생 쪽 수업 정보에도 저장된다 (S8.slide_changed, R3)', (tester) async {
@@ -113,6 +145,44 @@ void main() {
     await tester.tap(find.byTooltip('배너 닫기'));
     await settle(tester);
     expect(find.text('슬라이드 4에서 3명이 놓쳤어요'), findsNothing);
+  });
+
+  testWidgets('급증 알림을 끄면 배너가 접히고 새로 뜨지 않음, 그래프는 그대로, 켜면 다시 뜸 (S8.spike_muted, FB1)', (tester) async {
+    await openDashboard(tester);
+    Future<void> spike() async {
+      for (final s in ['s1', 's2', 's3']) {
+        backend.recordMiss(classId: room.id, studentId: s, slide: 1, at: now);
+      }
+      await settle(tester);
+    }
+
+    Future<void> press(String label) async {
+      // 앞서 띄운 토스트(2.5초)가 버튼 위를 가리고 있으면 사라질 때까지 기다린다.
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
+      await tester.tap(find.text(label));
+    }
+
+    const banner = '슬라이드 1에서 3명이 놓쳤어요';
+    await spike();
+    expect(find.text(banner), findsOneWidget);
+
+    await press('급증 알림 끄기');
+    await settle(tester);
+    expect(find.text(banner), findsNothing);
+
+    now = now.add(const Duration(minutes: 1));
+    await spike();
+    expect(find.text(banner), findsNothing);
+    expect(find.text('09:24 · 3명'), findsOneWidget, reason: '그래프와 결론 한 줄은 그대로');
+
+    await press('급증 알림 켜기');
+    await settle(tester);
+    now = now.add(const Duration(minutes: 1));
+    await spike();
+    expect(find.text(banner), findsOneWidget);
   });
 
   testWidgets('끊기면 띠·마지막 업데이트·슬라이드 버튼 막기, 다시 연결되면 풀림 (S8.disconnected, P4)', (tester) async {
@@ -205,6 +275,26 @@ void main() {
     expect(find.text('수업을 종료하지 못했어요. 다시 시도해 주세요'), findsOneWidget);
     expect(find.text('수업을 종료할까요?'), findsOneWidget, reason: '시트는 열린 채로');
     expect((await stored(tester))!.status, ClassStatus.live);
+  });
+
+  testWidgets('폭 360·글씨 200%에서도 뒤로 가기 버튼이 있는 대시보드가 넘치지 않는다 (N6, G3)', (tester) async {
+    // 실제 글꼴로 재야 한다 — 테스트 기본 글꼴은 글자 폭이 훨씬 넓어 없는 넘침이 생긴다.
+    await tester.runAsync(() async {
+      final font = FontLoader('Pretendard');
+      for (final weight in ['Regular', 'SemiBold', 'Bold']) {
+        font.addFont(rootBundle.load('assets/fonts/Pretendard-$weight.otf'));
+      }
+      await font.load();
+    });
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openDashboard(tester);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.text('급증 알림 끄기'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('뒤로 가기 → 나가기 확인, [계속 있기]면 그대로, [나가기]면 첫 화면 (S8.leave_confirm)', (tester) async {

@@ -5,6 +5,7 @@
 //   - 학생 수업 틀(in_class_screen.dart)의 ‘내 기록’ 탭 안에 들어간다 — 그래서 Scaffold 없이 본문만 그린다.
 //   - 시각 순(오래된 것 먼저, P3). 줄마다 ‘슬라이드 12’ + ‘09:23 · 메모 있음’ 또는 [메모 추가].
 //   - 아직 서버에 못 보낸 기록은 ‘보내는 중’ 배지(S6.success).
+//   - 교수님이 리포트에서 ‘설명 완료’로 표시한 슬라이드의 기록은 ‘설명 완료’ 배지(학우 피드백 FB2).
 //   - 줄을 누르면 메모 시트(memo_sheet.dart): 메모 저장·슬라이드 번호 고치기(S6.memo_editing, A1·A2).
 //   - 메모는 나만 읽는다(users/{uid}/notes, PRD Q6). 저장은 기다리지 않는다(ARCHITECTURE 6.2).
 //   - 하단 [질문 남기기](S7과 같은 질문 시트, D5)는 탭 틀이 탭 바 바로 위에 그린다(토스트가 CTA 위에 뜨게, DESIGN 7.10).
@@ -171,7 +172,12 @@ class _MyMissesScreenState extends State<MyMissesScreen> {
                 )
               else
                 for (final r in mine)
-                  _MomentRow(record: r, hasMemo: (_notes[r.id]?.memo ?? '').isNotEmpty, onTap: () => _openMemo(r)),
+                  _MomentRow(
+                    record: r,
+                    hasMemo: (_notes[r.id]?.memo ?? '').isNotEmpty,
+                    explained: widget.room.explainedSlides.contains(r.slide),
+                    onTap: () => _openMemo(r),
+                  ),
             ],
           ),
         ),
@@ -182,10 +188,13 @@ class _MyMissesScreenState extends State<MyMissesScreen> {
 
 /// 놓친 순간 한 줄(ListRow 모양, DESIGN 7.6).
 class _MomentRow extends StatelessWidget {
-  const _MomentRow({required this.record, required this.hasMemo, required this.onTap});
+  const _MomentRow({required this.record, required this.hasMemo, required this.explained, required this.onTap});
 
   final MissRecord record;
   final bool hasMemo;
+
+  /// 교수님이 이 슬라이드를 ‘설명 완료’로 표시했는가.
+  final bool explained;
   final VoidCallback onTap;
 
   @override
@@ -197,7 +206,16 @@ class _MomentRow extends StatelessWidget {
       ),
       title: '슬라이드 ${record.slide}',
       subtitle: hasMemo ? '${hhmm(record.createdAt)} · 메모 있음' : hhmm(record.createdAt),
-      badge: record.pending ? const AppBadge(label: '보내는 중') : null,
+      badge: record.pending || explained
+          ? Wrap(
+              spacing: AppSpacing.s8,
+              runSpacing: AppSpacing.s4,
+              children: [
+                if (record.pending) const AppBadge(label: '보내는 중'),
+                if (explained) const AppBadge(label: '설명 완료'),
+              ],
+            )
+          : null,
       // 메모가 없으면 [메모 추가](small weak), 있으면 화살표 — 줄 어디를 눌러도 메모 시트가 열린다.
       trailing: hasMemo
           ? const Icon(Icons.chevron_right, color: AppColors.inkSecondary)

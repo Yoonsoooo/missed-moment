@@ -49,6 +49,12 @@ meta:
     - date: "2026-12-07"
       version: "0.2"
       note: "S5·S8.leave_confirm system: 나간 뒤 도착을 ‘이전 화면’으로(USER_FLOW 4장 S4 행과 맞춤). 상태 추가·삭제 없음"
+    - date: "2026-12-08"
+      version: "0.2"
+      note: "학우 피드백 반영 — S5.undo·S8.spike_muted·S9.explained 상태 추가, S6.success에 ‘설명 완료’ 배지, S7.success에 정렬 세그먼트"
+    - date: "2026-12-08"
+      version: "0.2"
+      note: "S8.live user_sees: 기록은 있지만 최근 15분이 조용할 때의 문구 추가(REVIEW R2). 상태 추가·삭제 없음"
 
 # ─────────────────────────────────────────────
 # 1. 공통 상태 정의 — 모든 화면이 같은 뜻으로 쓴다
@@ -402,6 +408,15 @@ screens:
         test_type: unit
         slice: true
         refs: [PRD R1, DESIGN 7.2]
+      - id: S5.undo
+        kind: 화면 고유
+        when: 누른 뒤 10초 동안 (학우 피드백 FB3)
+        user_sees: "S5.cooldown과 같고, 맨 아래 글자 버튼 [방금 기록 취소]. 누르면 토스트 '기록을 취소했어요'와 함께 S5.ready로. 실패하면 '기록을 취소하지 못했어요'"
+        system: 기록을 지움(기다리지 않음). 10초가 지나거나 수업이 끝나면 버튼이 사라짐. 보안 규칙은 내 기록·진행 중·5분 안만 허용
+        test: required
+        test_type: widget
+        slice: false
+        refs: [FEEDBACK FB3]
       - id: S5.same_minute_retap
         kind: 화면 고유
         when: 쿨다운이 끝났는데 아직 같은 1분 구간에서 다시 누름
@@ -475,7 +490,7 @@ screens:
         kind: success
         when: 기록이 1개 이상
         user_sees: "'내가 놓친 순간', 시각 순(수업 흐름 순서) 목록. 항목마다 '슬라이드 12 · 09:23 · 메모 있음/메모 추가', 하단 [질문 남기기]"
-        system: 대기 중(아직 안 보낸) 기록은 '보내는 중' 배지
+        system: 대기 중(아직 안 보낸) 기록은 '보내는 중' 배지. 교수님이 S9에서 표시한 슬라이드의 기록은 '설명 완료' 배지(FB2)
         test: required
         test_type: widget
         slice: false
@@ -544,7 +559,7 @@ screens:
       - id: S7.success
         kind: success
         when: 질문이 1개 이상
-        user_sees: "최신 순 질문 카드. 카드마다 내용, 작성 시각, 공감 칩(숫자 고정폭, 내가 공감했으면 채워짐). 하단 [질문 쓰기]"
+        user_sees: "세그먼트 [최신순](처음) / [공감순](X2, 같으면 최신 먼저)과 질문 카드. 카드마다 내용, 작성 시각, 공감 칩(숫자 고정폭, 내가 공감했으면 채워짐). 하단 [질문 쓰기]"
         system: 새 질문·공감 수가 실시간으로 바뀜
         test: required
         test_type: widget
@@ -632,7 +647,7 @@ screens:
       - id: S8.live
         kind: success
         when: 기록이 1개 이상
-        user_sees: "1분 단위 막대그래프(평소 회색, 기준 이상 주황 + 숫자), 결론 한 줄 '지금 슬라이드 12에서 가장 많이 놓쳤어요', 참여 인원, 수업 코드"
+        user_sees: "1분 단위 막대그래프(평소 회색, 기준 이상 주황 + 숫자), 결론 한 줄 '지금 슬라이드 12에서 가장 많이 놓쳤어요', 참여 인원, 수업 코드. 그래프는 최근 15분을 보여 주고, 그동안 기록이 없으면 결론 한 줄 대신 '최근 15분 동안 놓친 학생이 없어요'"
         system: "1분 구간(고정 분)별 놓친 학생 수 집계(누른 횟수 아님). 주황 막대 기준은 P6 — '3명'과 '참여 인원의 30%' 중 큰 값 이상"
         test: required
         test_type: unit
@@ -658,6 +673,15 @@ screens:
         slice: false
         decision: P6
         refs: [PRD R4, PRD X1, DESIGN 7.10]
+      - id: S8.spike_muted
+        kind: 화면 고유
+        when: "그래프 아래 [급증 알림 끄기]를 누름 (학우 피드백 FB1)"
+        user_sees: "떠 있던 배너가 접히고 토스트 '급증 알림을 껐어요. 그래프에서 볼 수 있어요', 버튼은 [급증 알림 켜기]로. 그래프의 주황 막대와 숫자는 그대로"
+        system: 배너를 새로 띄우지 않음. 이 화면을 여는 동안만 기억
+        test: required
+        test_type: widget
+        slice: false
+        refs: [PRD R4, FEEDBACK FB1]
       - id: S8.disconnected
         kind: offline
         when: 인터넷이 끊김
@@ -729,6 +753,15 @@ screens:
         slice: false
         decision: P9
         refs: [PRD F8, IA S9, DESIGN 7.9]
+      - id: S9.explained
+        kind: 화면 고유
+        when: "많이 놓친 구간의 [설명 완료]를 누름 (학우 피드백 FB2)"
+        user_sees: "그 줄에 '설명 완료' 배지, 버튼은 [완료 취소]로, 토스트 '학생들의 내 기록에 표시했어요'. 실패하면 되돌아가고 '표시하지 못했어요. 다시 눌러 주세요'"
+        system: 수업 문서의 explainedSlides에 슬라이드 번호를 넣거나 뺌(기다리지 않음). 끝난 수업에서도 됨. 같은 슬라이드인 줄은 함께 바뀜
+        test: required
+        test_type: widget
+        slice: false
+        refs: [FEEDBACK FB2]
       - id: S9.too_few
         kind: empty
         when: 놓친 기록이 기준 미만

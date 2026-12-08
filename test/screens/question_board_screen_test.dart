@@ -96,6 +96,27 @@ void main() {
     expect(find.text('자료구조 · 2개'), findsOneWidget);
   });
 
+  testWidgets('처음은 최신순, [공감순]을 누르면 공감 많은 질문 먼저, 화면 읽기로도 고를 수 있음 (S7.success, X2·FB4)', (tester) async {
+    final handle = tester.ensureSemantics();
+    await openClass(tester);
+    await otherAsks(tester, '먼저 쓴 질문');
+    await otherAsks(tester, '나중 쓴 질문');
+    final old = (await stored(tester)).last;
+    await tester.runAsync(() => backend.setLike(classId: room.id, questionId: old.id, uid: 'x', liked: true));
+    await goQuestions(tester);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('나중 쓴 질문'), lessThan(top('먼저 쓴 질문')));
+
+    await tester.tap(find.text('공감순'));
+    await settle(tester);
+    expect(top('먼저 쓴 질문'), lessThan(top('나중 쓴 질문')));
+
+    tester.semantics.tap(find.semantics.byLabel('최신순'));
+    await settle(tester);
+    expect(top('나중 쓴 질문'), lessThan(top('먼저 쓴 질문')));
+    handle.dispose();
+  });
+
   testWidgets('질문 시트: 비어 있으면 버튼 비활성, 쓰면 글자 수·익명 안내 (S7.writing, P2)', (tester) async {
     await openClass(tester);
     await goQuestions(tester);

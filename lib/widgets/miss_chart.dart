@@ -42,7 +42,7 @@ class MissChart extends StatelessWidget {
 
     return Semantics(
       label: peak == null
-          ? '1분 단위 놓친 학생 수 그래프, 아직 기록 없음'
+          ? '1분 단위 놓친 학생 수 그래프. 최근 $kChartMinutes분 동안 기록 없음'
           : '1분 단위 놓친 학생 수 그래프. 가장 많은 구간 ${hhmm(peak.minute)}, ${peak.students}명',
       child: SizedBox(
         height: _height,

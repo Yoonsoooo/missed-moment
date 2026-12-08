@@ -3,7 +3,8 @@
 //
 // 학생이 익명으로 질문을 남기고 다른 질문에 공감하는 화면(PRD F7, IA S7).
 //   - 학생 수업 틀(in_class_screen.dart)의 ‘질문’ 탭 안에 들어간다 — 그래서 Scaffold 없이 본문만 그린다.
-//   - 최신 순 질문 카드: 내용, 작성 시각, 공감 칩(숫자 고정폭, 내가 공감했으면 채워짐)(S7.success).
+//   - 위쪽 세그먼트로 최신순(기본) / 공감순을 고른다(X2, 학우 피드백 FB4).
+//   - 질문 카드: 내용, 작성 시각, 공감 칩(숫자 고정폭, 내가 공감했으면 채워짐)(S7.success).
 //   - 공감은 바로 반영되고 서버 응답은 기다리지 않는다. 실패하면 저장소가 되돌리고 토스트(S7.liked, A3).
 //   - 하단 [질문 쓰기](또는 끝난 수업 안내, S7.class_ended)는 탭 틀이 탭 바 바로 위에 그린다 —
 //     토스트가 하단 CTA 위에 뜨게 하려고(DESIGN 7.10). 누르면 질문 시트(question_sheet.dart, D5).
@@ -32,6 +33,15 @@ import '../widgets/empty_state.dart';
 import '../widgets/info_card.dart';
 import '../widgets/top_header.dart';
 
+/// 질문 정렬(X2). 처음에는 최신순(S7.success).
+enum QuestionSort {
+  latest('최신순'),
+  likes('공감순');
+
+  const QuestionSort(this.label);
+  final String label;
+}
+
 class QuestionBoardScreen extends StatefulWidget {
   const QuestionBoardScreen({super.key, required this.room, required this.studentId});
 
@@ -45,6 +55,8 @@ class QuestionBoardScreen extends StatefulWidget {
 class _QuestionBoardScreenState extends State<QuestionBoardScreen> {
   /// 이 수업의 질문(최신 순). null이면 아직 처음 값을 받지 못함(S7.loading).
   List<Question>? _questions;
+
+  QuestionSort _sort = QuestionSort.latest;
 
   /// 질문을 불러오지 못함(공통 error 상태).
   bool _failed = false;
@@ -123,8 +135,13 @@ class _QuestionBoardScreenState extends State<QuestionBoardScreen> {
                   title: '아직 질문이 없어요',
                   message: '궁금한 점을 익명으로 남겨 보세요',
                 )
-              else
-                for (final q in questions)
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppLayout.screenPaddingX, 0, AppLayout.screenPaddingX, AppSpacing.s12),
+                  child: _SortSegment(selected: _sort, onSelect: (s) => setState(() => _sort = s)),
+                ),
+                // 저장소가 이미 최신 순으로 준다(watchQuestions).
+                for (final q in _sort == QuestionSort.latest ? questions : questionsByLikes(questions))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(AppLayout.screenPaddingX, 0, AppLayout.screenPaddingX, AppSpacing.s12),
                     child: _QuestionCard(
@@ -133,10 +150,62 @@ class _QuestionBoardScreenState extends State<QuestionBoardScreen> {
                       onLike: () => _toggleLike(q),
                     ),
                   ),
+              ],
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 정렬 세그먼트(DESIGN 7.8): 알약 트랙 surface-muted, 선택된 칸만 surface + ink 600.
+class _SortSegment extends StatelessWidget {
+  const _SortSegment({required this.selected, required this.onSelect});
+
+  final QuestionSort selected;
+  final ValueChanged<QuestionSort> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.s4),
+      decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(AppRadius.pill)),
+      child: Row(
+        children: [
+          for (final sort in QuestionSort.values) Expanded(child: _option(sort, sort == selected)),
+        ],
+      ),
+    );
+  }
+
+  Widget _option(QuestionSort sort, bool isSelected) {
+    void select() => onSelect(sort);
+    return Semantics(
+      container: true,
+      button: true,
+      selected: isSelected,
+      label: sort.label,
+      onTap: select,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: select,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: AppSize.minTouchTarget),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.surface : null,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Text(
+            sort.label,
+            style: isSelected
+                ? AppText.body2.copyWith(color: AppColors.ink, fontWeight: FontWeight.w600)
+                : AppText.body2.copyWith(color: AppColors.inkSecondary),
+          ),
+        ),
+      ),
     );
   }
 }
