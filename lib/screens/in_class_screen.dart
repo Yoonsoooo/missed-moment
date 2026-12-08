@@ -11,6 +11,8 @@
 //   - 누르면 햅틱 한 번 + 시각·현재 슬라이드로 기록(R2) → 30초 잠김(R1, kMissCooldown).
 //   - 누른 뒤 10초 동안 [방금 기록 취소] — 잘못 눌렀을 때 바로 지운다(학우 피드백 FB3, kMissUndoWindow).
 //   - 버튼 아래 인원 문구는 P5 규칙(miss_rules.dart countMessage).
+//   - 끊긴 채 누른 기록이 남아 있으면 인원 문구 대신 ‘연결되면 보낼게요’(S5.offline_queued, REVIEW R8).
+//   - 실시간 구독이 실패하면 머리 아래에 안내와 [다시 시도], 버튼은 계속 누를 수 있다(S5.error, REVIEW R7).
 //   - 교수님이 슬라이드를 넘기면 머리의 슬라이드 번호가 실시간으로 바뀐다(R3, watchClass).
 // S6은 my_misses_screen.dart, S7은 question_board_screen.dart.
 //
@@ -77,15 +79,31 @@ class _InClassScreenState extends State<InClassScreen> {
   bool _showOffline = false;
   Timer? _offlineTimer;
 
+  /// 수업 정보 구독이 실패함(S5.error).
+  bool _failed = false;
+
   final List<StreamSubscription<Object?>> _subs = [];
 
   @override
   void initState() {
     super.initState();
-    final classes = context.read<ClassService>();
-    _subs.add(classes.watchClass(_room.id).listen((r) => setState(() => _room = r)));
-    _subs.add(classes.watchOnline(_room.id).listen(_onOnline));
+    _subscribe();
   }
+
+  /// 수업 정보·서버 연결 실시간 구독. Firestore 구독은 한 번 실패하면 끝나므로, [다시 시도]는 처음부터 다시 구독한다.
+  void _subscribe() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _failed = false;
+    final classes = context.read<ClassService>();
+    _subs
+      ..clear()
+      ..add(classes.watchClass(_room.id).listen((r) => setState(() => _room = r), onError: _onError))
+      ..add(classes.watchOnline(_room.id).listen(_onOnline, onError: _onError));
+  }
+
+  void _onError(Object _) => setState(() => _failed = true);
 
   @override
   void dispose() {
@@ -192,6 +210,9 @@ class _InClassScreenState extends State<InClassScreen> {
                     room: _room,
                     studentId: widget.studentId,
                     clock: widget.clock,
+                    offline: _showOffline,
+                    roomFailed: _failed,
+                    onRetryRoom: () => setState(_subscribe),
                     onShowMyMoments: () => _select(StudentTab.myMoments),
                   ),
                   MyMissesScreen(room: _room, studentId: widget.studentId, online: _online),
@@ -228,11 +249,26 @@ class _InClassScreenState extends State<InClassScreen> {
 
 /// S5 수업 중 탭: 가운데 [놓쳤어요] + 아래 인원 문구.
 class _MissTab extends StatefulWidget {
-  const _MissTab({required this.room, required this.studentId, required this.clock, required this.onShowMyMoments});
+  const _MissTab({
+    required this.room,
+    required this.studentId,
+    required this.clock,
+    required this.offline,
+    required this.roomFailed,
+    required this.onRetryRoom,
+    required this.onShowMyMoments,
+  });
 
   final ClassRoom room;
   final String studentId;
   final DateTime Function() clock;
+
+  /// 끊김 띠가 떠 있는가. 띠와 문구가 함께 나오고 함께 사라지게 같은 값을 쓴다.
+  final bool offline;
+
+  /// 틀의 수업 정보 구독이 실패했는가와, 그 구독을 다시 시작하는 함수(S5.error).
+  final bool roomFailed;
+  final VoidCallback onRetryRoom;
 
   /// 수업이 끝났을 때 [내 기록 보기]를 누르면 S6 탭으로.
   final VoidCallback onShowMyMoments;
@@ -247,6 +283,9 @@ class _MissTabState extends State<_MissTab> {
 
   List<MissRecord> _records = const [];
 
+  /// 기록 구독이 실패함(S5.error).
+  bool _failed = false;
+
   /// 이 시각까지 버튼이 잠긴다(R1). null이면 잠기지 않음.
   DateTime? _cooldownUntil;
 
@@ -259,9 +298,24 @@ class _MissTabState extends State<_MissTab> {
   @override
   void initState() {
     super.initState();
-    // 이 수업의 모든 기록을 실시간으로 받는다(인원 문구용). 화면이 사라지면 dispose에서 끊는다.
-    _sub = context.read<MissService>().watchMisses(widget.room.id).listen((list) => setState(() => _records = list));
+    _subscribe();
     _ticker = Timer.periodic(_tick, (_) => setState(() {}));
+  }
+
+  /// 이 수업의 모든 기록을 실시간으로 받는다(인원 문구용). 화면이 사라지면 dispose에서 끊는다.
+  void _subscribe() {
+    _sub?.cancel();
+    _failed = false;
+    _sub = context.read<MissService>().watchMisses(widget.room.id).listen(
+          (list) => setState(() => _records = list),
+          onError: (Object _) => setState(() => _failed = true),
+        );
+  }
+
+  /// [다시 시도]: 실패한 구독만 다시 시작한다.
+  void _retry() {
+    if (widget.roomFailed) widget.onRetryRoom();
+    if (_failed) setState(_subscribe);
   }
 
   @override
@@ -341,7 +395,13 @@ class _MissTabState extends State<_MissTab> {
     // P5: 이번 1분 구간에 내가 눌렀을 때만 인원 문구를 보여 준다. 끝난 수업에서는 보이지 않는다.
     final iPressed = _records.any((r) => r.studentId == widget.studentId && minuteOf(r.createdAt) == minute);
     final studentsNow = studentsInMinute(_records, minute);
-    final message = ended ? null : countMessage(studentsNow: studentsNow, iPressedThisMinute: iPressed);
+    // 끊긴 동안 눌러 아직 못 보낸 내 기록이 있으면 인원 대신 이 문구(S5.offline_queued) — 사라진 줄 알고 걱정하지 않게.
+    final queued = widget.offline && _records.any((r) => r.studentId == widget.studentId && r.pending);
+    final message = ended
+        ? null
+        : queued
+            ? '연결되면 보낼게요'
+            : countMessage(studentsNow: studentsNow, iPressedThisMinute: iPressed);
 
     // 취소할 수 있는 기록: 수업 중이고, 누른 지 10초가 안 됐을 때만.
     final undoable = _undoable;
@@ -363,6 +423,8 @@ class _MissTabState extends State<_MissTab> {
           eyebrow: '학생 모드',
           title: '${room.title} · 슬라이드 ${room.currentSlide}',
         ),
+        // 끝난 수업에서는 더 받을 실시간 정보가 없으니 알리지 않는다.
+        if (!ended && (widget.roomFailed || _failed)) _RealtimeError(onRetry: _retry),
         Expanded(
           child: Center(
             child: SingleChildScrollView(
@@ -381,7 +443,11 @@ class _MissTabState extends State<_MissTab> {
                   // 숫자가 바뀌면 부드럽게 바뀐다(DESIGN 7.2). 동작 줄이기면 바로 바뀐다.
                   AnimatedSwitcher(
                     duration: MediaQuery.of(context).disableAnimations ? Duration.zero : AppMotion.countChange,
-                    child: _CountMessage(key: ValueKey(message), message: message, students: studentsNow),
+                    child: _CountMessage(
+                      key: ValueKey(message),
+                      message: message,
+                      bigNumber: !queued && studentsNow >= 2 ? studentsNow : null,
+                    ),
                   ),
                   // 버튼이 나타나고 사라질 때 [놓쳤어요]가 위아래로 움직이지 않게 자리를 늘 비워 둔다.
                   if (!ended)
@@ -418,22 +484,49 @@ class _MissTabState extends State<_MissTab> {
   }
 }
 
-/// 버튼 아래 인원 문구(P5). 2명 이상이면 숫자만 display 크기(DESIGN 7.2).
+/// 실시간 구독이 실패했을 때 머리 아래 안내 한 줄(S5.error). 가운데 [놓쳤어요]는 그대로 누를 수 있다.
+class _RealtimeError extends StatelessWidget {
+  const _RealtimeError({required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppLayout.screenPaddingX, vertical: AppSpacing.s12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text('실시간 정보를 불러오지 못했어요', style: AppText.body2.copyWith(color: AppColors.ink)),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.s12),
+          AppButton(label: '다시 시도', size: AppButtonSize.medium, variant: AppButtonVariant.weak, onPressed: onRetry),
+        ],
+      ),
+    );
+  }
+}
+
+/// 버튼 아래 문구(P5). 2명 이상이면 숫자만 display 크기(DESIGN 7.2).
 class _CountMessage extends StatelessWidget {
-  const _CountMessage({super.key, required this.message, required this.students});
+  const _CountMessage({super.key, required this.message, required this.bigNumber});
   final String? message;
-  final int students;
+
+  /// 크게 보여 줄 인원. null이면 문구만 보여 준다.
+  final int? bigNumber;
 
   @override
   Widget build(BuildContext context) {
     final m = message;
     if (m == null) return const SizedBox.shrink();
     final base = AppText.body1.copyWith(color: AppColors.ink);
-    if (students < 2) return Text(m, style: base, textAlign: TextAlign.center);
+    if (bigNumber == null) return Text(m, style: base, textAlign: TextAlign.center);
     return Text.rich(
       TextSpan(style: base, children: [
         const TextSpan(text: '지금 '),
-        TextSpan(text: '$students', style: AppText.tabular(AppText.display).copyWith(color: AppColors.ink)),
+        TextSpan(text: '$bigNumber', style: AppText.tabular(AppText.display).copyWith(color: AppColors.ink)),
         const TextSpan(text: '명이 함께 놓쳤어요'),
       ]),
       semanticsLabel: m,

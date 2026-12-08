@@ -58,6 +58,9 @@ meta:
     - date: "2026-12-08"
       version: "0.2"
       note: "S8.live user_sees: 기록은 있지만 최근 15분이 조용할 때의 문구 추가(REVIEW R2). 상태 추가·삭제 없음"
+    - date: "2026-12-08"
+      version: "0.2"
+      note: "REVIEW R7~R9 — S8.error 추가(공통 error 규칙을 따름), S5.error·S5.offline_queued를 구현에 맞춰 자세히 적음, S8.spike_banner는 참여 인원을 받은 뒤에만 판단"
 
 # ─────────────────────────────────────────────
 # 1. 공통 상태 정의 — 모든 화면이 같은 뜻으로 쓴다
@@ -432,10 +435,10 @@ screens:
       - id: S5.offline_queued
         kind: offline
         when: 인터넷 없이 [놓쳤어요]를 누름
-        user_sees: "S5.cooldown과 같고, 아래 문구만 '연결되면 보낼게요'. 인원 숫자는 마지막 값 + G1 띠"
+        user_sees: "S5.cooldown과 같고, 아래 인원 문구 자리에 '연결되면 보낼게요' + G1 띠. 못 보낸 기록이 남아 있는 동안 쿨다운이 끝나도 보이고, 보내거나 취소하면 사라짐"
         system: 기록을 기기에 대기, 다시 연결되면 원래 누른 시각으로 전송
-        test: manual
-        test_type: manual
+        test: recommended
+        test_type: widget
         slice: false
         refs: [PRD N5, USER_FLOW 3.3]
       - id: S5.slide_changed
@@ -468,7 +471,7 @@ screens:
       - id: S5.error
         kind: error
         when: 실시간 구독이 실패
-        user_sees: "'실시간 정보를 불러오지 못했어요' + [다시 시도]. 버튼은 계속 누를 수 있음(기록은 대기 후 전송)"
+        user_sees: "위쪽 머리 아래에 '실시간 정보를 불러오지 못했어요' + [다시 시도]. 버튼은 계속 누를 수 있음(기록은 대기 후 전송). 끝난 수업에서는 보이지 않음"
         system: 구독 재시작
         test: recommended
         test_type: widget
@@ -670,7 +673,7 @@ screens:
         kind: 화면 고유
         when: 1분 구간 놓친 학생 수가 기준 이상 (추가 기능 X1)
         user_sees: "화면 위 배너 '슬라이드 12에서 7명이 놓쳤어요' + 닫기. 소리·진동 없음, 10초 뒤 접힘"
-        system: 같은 구간에서는 한 번만 띄움
+        system: 같은 구간에서는 한 번만 띄움. 참여 인원을 받기 전에는 판단하지 않음(REVIEW R9)
         test: recommended
         test_type: widget
         slice: false
@@ -695,6 +698,15 @@ screens:
         slice: false
         decision: P4
         refs: [USER_FLOW 3.6, G1.offline]
+      - id: S8.error
+        kind: error
+        when: 실시간 구독이 실패 (REVIEW R7)
+        user_sees: "그래프 자리에 '실시간 정보를 불러오지 못했어요' + [다시 시도]. 나머지(코드·슬라이드 버튼·수업 종료)는 그대로"
+        system: 구독 재시작
+        test: recommended
+        test_type: widget
+        slice: false
+        refs: [common_states.error]
       - id: S8.end_confirm
         kind: 화면 고유
         when: "[수업 종료]를 누름"
