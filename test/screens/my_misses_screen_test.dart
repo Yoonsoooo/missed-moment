@@ -15,6 +15,27 @@ import 'package:missed_moment/widgets/app_button.dart';
 import 'package:missed_moment/widgets/list_row.dart';
 import 'package:provider/provider.dart';
 
+/// 실시간 구독이 실패하는 저장소(S5.error). [broken]인 동안 새로 시작하는 구독은 바로 오류가 난다.
+class _BrokenBackend extends FakeBackend {
+  _BrokenBackend({required this.brokenClass, required this.brokenMisses, required DateTime Function() clock})
+      : super(latency: Duration.zero, random: Random(7), clock: clock);
+
+  bool brokenClass;
+  bool brokenMisses;
+
+  @override
+  Stream<ClassRoom> watchClass(String classId) =>
+      brokenClass ? Stream.error(StateError('FAKE: 구독 실패')) : super.watchClass(classId);
+
+  @override
+  Stream<bool> watchOnline(String classId) =>
+      brokenClass ? Stream.error(StateError('FAKE: 구독 실패')) : super.watchOnline(classId);
+
+  @override
+  Stream<List<MissRecord>> watchMisses(String classId) =>
+      brokenMisses ? Stream.error(StateError('FAKE: 구독 실패')) : super.watchMisses(classId);
+}
+
 /// 화면 전환·바텀시트 애니메이션이 끝날 만큼 시간을 흘린다(S5는 1초마다 다시 그려 pumpAndSettle이 끝나지 않음).
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
@@ -317,6 +338,71 @@ void main() {
     expect(find.text('기록하지 못했어요. 다시 눌러 주세요'), findsNothing);
     expect(find.text('수업이 끝났어요'), findsOneWidget);
     expect((await tester.runAsync(() => backend.watchMisses(room.id).first))!, isEmpty);
+  });
+
+  for (final what in ['수업 정보', '기록']) {
+    testWidgets('$what 구독이 실패하면 안내와 [다시 시도], 버튼은 계속 누를 수 있다 (S5.error, REVIEW R7)', (tester) async {
+      final broken =
+          _BrokenBackend(brokenClass: what == '수업 정보', brokenMisses: what == '기록', clock: () => now);
+      backend = broken;
+      await openClass(tester);
+      expect(tester.takeException(), isNull, reason: '처리되지 않은 오류가 없어야 함');
+      expect(find.text('실시간 정보를 불러오지 못했어요'), findsOneWidget);
+
+      await tester.tap(find.text('놓쳤어요'));
+      await settle(tester);
+      expect(find.textContaining('기록됨'), findsOneWidget);
+
+      broken
+        ..brokenClass = false
+        ..brokenMisses = false;
+      // S6(내 기록)도 같은 기록을 구독하므로 IndexedStack 안에 [다시 시도]가 하나 더 있을 수 있다 — 보이는 것만 누른다.
+      await tester.tap(find.text('다시 시도').hitTestable());
+      await settle(tester);
+      expect(find.text('실시간 정보를 불러오지 못했어요'), findsNothing);
+      expect(find.text('기록해 뒀어요. 내 기록에서 다시 볼 수 있어요'), findsOneWidget);
+
+      backend.setSlide(classId: room.id, slide: 5);
+      await settle(tester);
+      expect(find.text('자료구조 · 슬라이드 5'), findsOneWidget, reason: '다시 실시간으로 바뀜');
+    });
+  }
+
+  testWidgets('끊긴 채 누르면 ‘연결되면 보낼게요’, 취소하거나 다시 연결되면 사라진다 (S5.offline_queued, REVIEW R8)', (tester) async {
+    const queued = '연결되면 보낼게요';
+    await openClass(tester);
+    // 다른 학생들의 기록이 있어도 인원 문구 대신 이 문구가 보인다.
+    await miss(tester, student: 'a', slide: 1, minutesAgo: 0);
+    await miss(tester, student: 'b', slide: 1, minutesAgo: 0);
+    backend.online = false;
+    await tester.pump(kOfflineGrace);
+    await settle(tester);
+    expect(find.text('인터넷 연결이 끊겼어요'), findsOneWidget);
+    expect(find.text(queued), findsNothing, reason: '보낼 기록이 없으면 안내도 없음');
+
+    await tester.tap(find.text('놓쳤어요'));
+    await settle(tester);
+    expect(find.textContaining('기록됨'), findsOneWidget);
+    expect(find.text(queued), findsOneWidget);
+    expect(find.textContaining('함께 놓쳤어요'), findsNothing);
+
+    await tester.tap(find.text('방금 기록 취소'));
+    await settle(tester);
+    expect(find.text(queued), findsNothing);
+
+    await tester.tap(find.text('놓쳤어요'));
+    await settle(tester);
+    expect(find.text(queued), findsOneWidget);
+
+    // 1분이 지나 쿨다운이 끝나도 아직 못 보냈으면 그대로 보인다.
+    now = now.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(find.text(queued), findsOneWidget);
+
+    backend.online = true;
+    await settle(tester);
+    expect(find.text(queued), findsNothing);
   });
 
   testWidgets('수업 중에 서버가 거절하면 다시 눌러 달라고 알리고 바로 다시 누를 수 있다 (S5)', (tester) async {

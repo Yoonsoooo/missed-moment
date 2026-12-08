@@ -8,6 +8,7 @@
 //   - 하단 [이전 슬라이드](weak) / [다음 슬라이드](fill) — 학생 화면 슬라이드 번호가 실시간으로 바뀐다(S8.slide_changed).
 //   - 위 오른쪽 글자 버튼 [리포트 보기] · [수업 종료](눈에 덜 띄게, 확인 바텀시트 — D2, DESIGN 7.15).
 //   - 급증 배너(X1, S8.spike_banner)와 배너 끄기(그래프 아래 글자 버튼 — 학우 피드백 FB1), 끊김 띠·마지막 업데이트·슬라이드 버튼 막기(S8.disconnected, P4).
+//   - 실시간 구독이 실패하면 그래프 자리에 안내와 [다시 시도](S8.error, REVIEW R7).
 //   - 뒤로 가기는 확인 바텀시트 뒤 S1로(S8.leave_confirm, USER_FLOW 4장). 나가도 수업은 계속된다.
 // 상태 목록: SCREEN_STATES.yaml S8.
 //
@@ -23,6 +24,7 @@ import 'package:provider/provider.dart';
 import '../services/miss_rules.dart';
 import '../services/models.dart';
 import '../services/services.dart';
+import '../theme/app_button_size.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_spacing.dart';
@@ -52,8 +54,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   static const Duration _tick = Duration(seconds: 1);
 
   late ClassRoom _room = widget.initialRoom;
-  List<MissRecord> _records = const [];
-  int _participants = 0;
+
+  /// 이 수업의 기록과 참여 인원. null이면 아직 처음 값을 받지 못함 — 0으로 치면 그래프가 ‘놓친 학생 없음’으로 보이거나
+  /// 급증을 잘못 판단한다(REVIEW R7·R9).
+  List<MissRecord>? _records;
+  int? _participants;
+
+  /// 실시간 구독이 실패함(S8.error). [다시 시도]를 누르면 풀린다.
+  bool _failed = false;
 
   /// 서버와 연결돼 있는가(watchOnline). 끊김 띠는 [kOfflineGrace]만큼 이어질 때만 띄운다.
   bool _online = true;
@@ -84,14 +92,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _subscribe();
+    _ticker = Timer.periodic(_tick, (_) => setState(() {}));
+  }
+
+  /// 실시간 구독 4개: 수업 정보, 참여 인원(급증 기준), 기록(그래프), 서버 연결. Firestore에서는 snapshots().
+  /// Firestore 구독은 한 번 실패하면 끝나므로, [다시 시도]는 이 함수로 처음부터 다시 구독한다.
+  void _subscribe() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _failed = false;
     final classes = context.read<ClassService>();
     final misses = context.read<MissService>();
-    // 실시간 구독 4개: 수업 정보, 참여 인원(급증 기준), 기록(그래프), 서버 연결. Firestore에서는 snapshots().
-    _subs.add(classes.watchClass(_room.id).listen((r) => setState(() => _room = r)));
-    _subs.add(classes.watchParticipantCount(_room.id).listen((n) => setState(() => _participants = n)));
-    _subs.add(misses.watchMisses(_room.id).listen(_onRecords));
-    _subs.add(classes.watchOnline(_room.id).listen(_onOnline));
-    _ticker = Timer.periodic(_tick, (_) => setState(() {}));
+    _subs
+      ..clear()
+      ..add(classes.watchClass(_room.id).listen((r) => setState(() => _room = r), onError: _onError))
+      ..add(classes.watchParticipantCount(_room.id).listen(_onParticipants, onError: _onError))
+      ..add(misses.watchMisses(_room.id).listen(_onRecords, onError: _onError))
+      ..add(classes.watchOnline(_room.id).listen(_onOnline, onError: _onError));
+  }
+
+  void _onError(Object _) => setState(() => _failed = true);
+
+  void _onParticipants(int count) {
+    setState(() {
+      _participants = count;
+      _checkSpike(); // 기록이 인원보다 먼저 왔으면 이제 판단할 수 있다(REVIEW R9)
+    });
   }
 
   @override
@@ -132,11 +160,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 지금 1분 구간이 급증 기준(P6) 이상이면 배너를 띄운다. 같은 구간에서는 한 번만.
   /// 배너가 떠 있는 동안 인원이 늘면 숫자만 바꾼다. 10초 뒤 저절로 접힌다(DESIGN 7.10).
+  /// 참여 인원을 모르면 판단하지 않는다 — 0명으로 치면 40명 수업에서 3명만 눌러도 뜬다(REVIEW R9).
   void _checkSpike() {
-    if (!_spikeAlerts) return;
+    final records = _records;
+    final participants = _participants;
+    if (!_spikeAlerts || records == null || participants == null) return;
     final minute = minuteOf(widget.clock());
-    final now = bucketize(_records.where((r) => minuteOf(r.createdAt) == minute));
-    if (now.isEmpty || !isSpike(now.single.students, _participants)) return;
+    final now = bucketize(records.where((r) => minuteOf(r.createdAt) == minute));
+    if (now.isEmpty || !isSpike(now.single.students, participants)) return;
     if (_spikeShownMinute == minute) {
       if (_spike != null) _spike = now.single;
       return;
@@ -238,8 +269,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final now = widget.clock();
     // 폰 시계가 크게 틀린 학생의 기록은 그래프에서 뺀다(REVIEW R5).
-    final bars = timeline(bucketize(plausibleRecords(_records, classStart: _room.createdAt, now: now)), now);
-    final peak = peakBucket(bars);
+    final records = _records;
+    final participants = _participants;
+    final bars = records == null || participants == null
+        ? null
+        : timeline(bucketize(plausibleRecords(records, classStart: _room.createdAt, now: now)), now);
     final ended = _room.status == ClassStatus.ended;
     // P4: 끊겨 있으면 슬라이드 버튼을 막는다 — 눌러도 학생에게 전달되지 않아 번호가 어긋난다.
     final canChangeSlide = !ended && !_showOffline;
@@ -280,7 +314,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       blockColor: AppColors.blockProfessor,
                       eyebrow: '교수 모드',
                       title: _room.title,
-                      subtitle: '슬라이드 $slide · 참여 $_participants명',
+                      subtitle: participants == null ? '슬라이드 $slide' : '슬라이드 $slide · 참여 $participants명',
                       trailing: _ClassCode(code: _room.code),
                     ),
                     if (_spike != null) _SpikeBanner(bucket: _spike!, onClose: _closeSpike),
@@ -288,8 +322,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       padding: const EdgeInsets.all(AppLayout.screenPaddingX),
                       child: _ChartCard(
                         bars: bars,
-                        peak: peak,
-                        participants: _participants,
+                        participants: participants ?? 0,
+                        onRetry: _failed ? () => setState(_subscribe) : null,
                         lastUpdate: _showOffline ? _lastUpdate : null,
                       ),
                     ),
@@ -351,19 +385,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
 /// 그래프 카드: 흰 바탕 + 1px 선 + 모서리 20, 그림자 없음(DESIGN 7.9).
 /// 끊겨 있으면 맨 위에 ‘마지막 업데이트 09:24’(S8.disconnected).
 class _ChartCard extends StatelessWidget {
-  const _ChartCard({required this.bars, required this.peak, required this.participants, this.lastUpdate});
+  const _ChartCard({required this.bars, required this.participants, this.onRetry, this.lastUpdate});
 
-  /// 최근 15분 막대. 비어 있으면 이 수업에 기록이 하나도 없다.
-  final List<MinuteBucket> bars;
-
-  /// 막대 중 가장 많이 놓친 구간. null이면 최근 15분에 기록이 없다.
-  final MinuteBucket? peak;
+  /// 최근 15분 막대. 비어 있으면 이 수업에 기록이 하나도 없다. null이면 아직 받지 못함.
+  final List<MinuteBucket>? bars;
   final int participants;
+
+  /// 있으면 실시간 구독이 실패한 것 — 멈춘 그래프 대신 안내와 [다시 시도]를 보여 준다(S8.error).
+  final VoidCallback? onRetry;
   final DateTime? lastUpdate;
 
   @override
   Widget build(BuildContext context) {
-    final peak = this.peak;
+    final bars = this.bars;
+    final onRetry = this.onRetry;
+    // 막대 중 가장 많이 놓친 구간. null이면 최근 15분에 기록이 없다.
+    final peak = peakBucket(bars ?? const []);
     return Container(
       padding: const EdgeInsets.all(AppLayout.cardPadding),
       decoration: BoxDecoration(
@@ -382,8 +419,14 @@ class _ChartCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.s12),
           ],
           // 그래프는 최근 15분만 보여 준다. 기록이 하나도 없는 것(S8.empty)과 최근 15분만 조용한 것을 나눠서 말한다.
-          if (bars.isEmpty)
-            const _EmptyChart()
+          if (onRetry != null)
+            _ChartArea(child: _ErrorState(onRetry: onRetry))
+          else if (bars == null)
+            const _ChartArea()
+          else if (bars.isEmpty)
+            _ChartArea(
+              child: Text('아직 놓친 학생이 없어요', style: AppText.body1.copyWith(color: AppColors.inkSecondary)),
+            )
           else if (peak == null) ...[
             Text(
               '최근 $kChartMinutes분 동안 놓친 학생이 없어요',
@@ -431,17 +474,39 @@ class _ClassCode extends StatelessWidget {
   }
 }
 
-/// 아직 기록이 없을 때(S8.empty).
-class _EmptyChart extends StatelessWidget {
-  const _EmptyChart();
+/// 그래프가 없을 때 그 자리(S8.empty·S8.error, 처음 값을 받기 전). 큰 글씨에서 잘리지 않게 최소 높이로 둔다.
+class _ChartArea extends StatelessWidget {
+  const _ChartArea({this.child});
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: AppSize.emptyStateCircle * 2,
-      child: Center(
-        child: Text('아직 놓친 학생이 없어요', style: AppText.body1.copyWith(color: AppColors.inkSecondary)),
-      ),
+    return Container(
+      constraints: const BoxConstraints(minHeight: AppSize.emptyStateCircle * 2, minWidth: double.infinity),
+      alignment: Alignment.center,
+      child: child,
+    );
+  }
+}
+
+/// 실시간 구독이 실패했을 때(S8.error).
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '실시간 정보를 불러오지 못했어요',
+          style: AppText.body1.copyWith(color: AppColors.ink),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: AppSpacing.s16),
+        AppButton(label: '다시 시도', size: AppButtonSize.medium, variant: AppButtonVariant.weak, onPressed: onRetry),
+      ],
     );
   }
 }

@@ -342,3 +342,4 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-12-08 | 0.2 | 학우 피드백: 3.1 `explainedSlides`, 4.1 `setExplained`·`cancelMiss`, 5장 규칙. 테스트 178개 |
 | 2026-12-08 | 0.2 | 5장: FB2·FB3 보안 규칙 배포. 8.2 추가: 실제 Firebase 2차 확인 |
 | 2026-12-08 | 0.2 | REVIEW R4·R5 고침: 6.4 크게 틀린 시계, 6.5 `ClassEndedException`, 7장 `endClassElsewhere`. 테스트 186개 |
+| 2026-12-08 | 0.2 | REVIEW R7~R9 고침: 6.5 ‘구독 오류 → 다시 구독’을 S5·S8에도 구현(문서 내용은 그대로). 테스트 191개 |

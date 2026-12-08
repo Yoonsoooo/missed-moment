@@ -2,6 +2,7 @@
 // 근거: SCREEN_STATES.yaml S8 (empty·live·slide_changed·spike_banner·disconnected·end_confirm·ending·end_error·leave_confirm)
 // 가짜 저장소로 학생 행동(참여·놓쳤어요)과 끊김을 흉내 낸다.
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,33 @@ import 'package:missed_moment/theme/app_theme.dart';
 import 'package:missed_moment/widgets/app_button.dart';
 import 'package:missed_moment/widgets/miss_chart.dart';
 import 'package:provider/provider.dart';
+
+/// 실시간 구독이 실패하거나(R7) 참여 인원이 늦게 오는(R9) 저장소.
+class _TroubledBackend extends FakeBackend {
+  _TroubledBackend({required DateTime Function() clock})
+      : super(latency: Duration.zero, random: Random(5), clock: clock);
+
+  /// true인 동안 새로 시작하는 구독은 바로 오류가 난다.
+  bool broken = false;
+
+  /// 있으면 참여 인원을 이 흐름으로 준다.
+  StreamController<int>? lateCount;
+
+  Stream<T> _orError<T>(Stream<T> s) => broken ? Stream.error(StateError('FAKE: 구독 실패')) : s;
+
+  @override
+  Stream<ClassRoom> watchClass(String classId) => _orError(super.watchClass(classId));
+
+  @override
+  Stream<List<MissRecord>> watchMisses(String classId) => _orError(super.watchMisses(classId));
+
+  @override
+  Stream<int> watchParticipantCount(String classId) =>
+      _orError(lateCount?.stream ?? super.watchParticipantCount(classId));
+
+  @override
+  Stream<bool> watchOnline(String classId) => _orError(super.watchOnline(classId));
+}
 
 /// 화면 전환·바텀시트 애니메이션이 끝날 만큼 시간을 흘린다(S8은 1초마다 다시 그려 pumpAndSettle이 끝나지 않음).
 Future<void> settle(WidgetTester tester) async {
@@ -196,6 +224,50 @@ void main() {
     now = now.add(const Duration(minutes: 1));
     await spike();
     expect(find.text(banner), findsOneWidget);
+  });
+
+  testWidgets('실시간 구독이 실패하면 ‘놓친 학생이 없어요’ 대신 안내와 [다시 시도], 누르면 그래프가 보인다 (S8.error, REVIEW R7)', (tester) async {
+    final troubled = _TroubledBackend(clock: () => now)..broken = true;
+    backend = troubled;
+    await openDashboard(tester);
+    expect(tester.takeException(), isNull, reason: '처리되지 않은 오류가 없어야 함');
+    expect(find.text('실시간 정보를 불러오지 못했어요'), findsOneWidget);
+    expect(find.text('아직 놓친 학생이 없어요'), findsNothing);
+
+    // 다시 시도해도 실패하면 안내가 다시 나온다.
+    await tester.tap(find.text('다시 시도'));
+    await settle(tester);
+    expect(find.text('실시간 정보를 불러오지 못했어요'), findsOneWidget);
+
+    troubled.broken = false;
+    backend.recordMiss(classId: room.id, studentId: 's1', slide: 1, at: now);
+    await tester.tap(find.text('다시 시도'));
+    await settle(tester);
+    expect(find.text('실시간 정보를 불러오지 못했어요'), findsNothing);
+    expect(find.text('지금 슬라이드 1에서 가장 많이 놓쳤어요'), findsOneWidget);
+  });
+
+  testWidgets('참여 인원을 받기 전에는 급증인지 판단하지 않는다 (S8.spike_banner, REVIEW R9)', (tester) async {
+    for (final (count, spike) in [(40, false), (3, true)]) {
+      final troubled = _TroubledBackend(clock: () => now)..lateCount = StreamController<int>();
+      backend = troubled;
+      await openDashboard(tester);
+      for (final s in ['s1', 's2', 's3']) {
+        backend.recordMiss(classId: room.id, studentId: s, slide: 1, at: now);
+      }
+      await settle(tester);
+      expect(find.text('슬라이드 1에서 3명이 놓쳤어요'), findsNothing, reason: '아직 몇 명인지 모름');
+      expect(find.textContaining('참여 0명'), findsNothing);
+
+      troubled.lateCount!.add(count);
+      await settle(tester);
+      expect(find.text('슬라이드 1 · 참여 $count명'), findsOneWidget);
+      expect(find.text('슬라이드 1에서 3명이 놓쳤어요'), spike ? findsOneWidget : findsNothing, reason: '$count명 중 3명');
+      expect(find.byType(MissChart), findsOneWidget);
+
+      nav.currentState!.pop();
+      await settle(tester);
+    }
   });
 
   testWidgets('끊기면 띠·마지막 업데이트·슬라이드 버튼 막기, 다시 연결되면 풀림 (S8.disconnected, P4)', (tester) async {
