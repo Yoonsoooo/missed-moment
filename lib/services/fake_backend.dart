@@ -232,6 +232,16 @@ class FakeBackend implements ClassService, MissService, QuestionService {
   }
 
   @override
+  Future<void> setExplained({required String classId, required int slide, required bool explained}) {
+    checkSlide(slide);
+    final room = _classes[classId];
+    if (room == null) return _failed('FAKE: 없는 수업');
+    final before = room.explainedSlides;
+    _classes[classId] = room.copyWith(explainedSlides: explained ? {...before, slide} : ({...before}..remove(slide)));
+    return _send(undo: () => _classes[classId] = _classes[classId]!.copyWith(explainedSlides: before));
+  }
+
+  @override
   Future<void> endClass(String classId) async {
     await _server();
     _classes[classId] = _classes[classId]!.copyWith(status: ClassStatus.ended);
@@ -272,6 +282,21 @@ class FakeBackend implements ClassService, MissService, QuestionService {
     // 끝난 수업의 기록은 서버(보안 규칙)가 거절한다(ARCHITECTURE 5장).
     final sent = _send(undo: () => list.removeWhere((r) => r.id == record.id), rejected: !_isLive(classId));
     return MissResult(record: record, counted: counted, sent: sent);
+  }
+
+  @override
+  Future<void> cancelMiss({required String classId, required String missId}) {
+    final list = _misses[classId];
+    final i = list?.indexWhere((r) => r.id == missId) ?? -1;
+    if (list == null || i < 0) return _failed('FAKE: 없는 기록');
+    final record = list.removeAt(i);
+    // 끝난 수업의 기록은 지울 수 없다(보안 규칙). 되돌릴 때는 시각 순서를 지켜 다시 넣는다.
+    return _send(
+      undo: () => _misses[classId]!
+        ..add(record)
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+      rejected: !_isLive(classId),
+    );
   }
 
   @override

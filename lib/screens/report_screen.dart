@@ -5,6 +5,7 @@
 //   - 맨 위 진한 결론 카드 1장(block-ink, DESIGN 7.9): ‘가장 많이 놓친 구간 · 슬라이드 12 · 7명’.
 //   - 전체 놓친 학생 수·질문 수.
 //   - 많이 놓친 3구간(P9 — 1분 구간별 놓친 학생 수 상위 3개, 같으면 이른 시각 먼저) ListRow.
+//     줄마다 [설명 완료]를 누르면 그 슬라이드를 놓친 학생의 S6에 ‘설명 완료’가 보인다(학우 피드백 FB2).
 //   - 공감 많은 질문 ListRow(같으면 최신 먼저 — 임시 동점 규칙, miss_rules.questionsByLikes).
 //   - 기록이 3건 미만이면 결론 카드 대신 ‘아직 기록이 적어요’, 있는 기록은 아래에 그대로(P8, S9.too_few).
 //   - 질문이 없으면 질문 영역만 ‘남겨진 질문이 없어요’(S9.no_questions).
@@ -27,8 +28,10 @@ import '../theme/app_colors.dart';
 import '../theme/app_effects.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
+import '../widgets/app_badge.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_skeleton.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/info_card.dart';
 import '../widgets/list_row.dart';
@@ -52,6 +55,9 @@ class _ReportScreenState extends State<ReportScreen> {
 
   /// 이 수업의 질문. null이면 아직 처음 값을 받지 못함.
   List<Question>? _questions;
+
+  /// ‘설명 완료’로 표시한 슬라이드들. 수업 정보 구독으로 바뀐다.
+  late Set<int> _explained = widget.room.explainedSlides;
 
   /// 불러오지 못함(S9.error).
   bool _failed = false;
@@ -82,7 +88,7 @@ class _ReportScreenState extends State<ReportScreen> {
     _skeletonTimer?.cancel();
   }
 
-  /// 실시간 구독 2개: 놓친 기록 전체와 질문 전체. [다시 시도]도 이 함수를 다시 부른다.
+  /// 실시간 구독 3개: 놓친 기록 전체, 질문 전체, 수업 정보(설명 완료 표시). [다시 시도]도 이 함수를 다시 부른다.
   void _subscribe() {
     _cancel();
     _failed = false;
@@ -97,6 +103,22 @@ class _ReportScreenState extends State<ReportScreen> {
           (all) => setState(() => _questions = all),
           onError: (Object _) => _onError(),
         ));
+    // 설명 완료 표시를 못 받아도 리포트는 볼 수 있으니, 화면 전체를 오류로 만들지 않는다.
+    _subs.add(context.read<ClassService>().watchClass(widget.room.id).listen(
+          (room) => setState(() => _explained = room.explainedSlides),
+          onError: (Object _) {},
+        ));
+  }
+
+  /// [설명 완료] / [완료 취소]. 화면은 구독으로 바로 바뀌고, 서버가 거절할 때만 알린다(Q28 ②).
+  void _setExplained(int slide, bool explained) {
+    unawaited(context
+        .read<ClassService>()
+        .setExplained(classId: widget.room.id, slide: slide, explained: explained)
+        .catchError((Object _) {
+      if (mounted) showAppToast(context, '표시하지 못했어요. 다시 눌러 주세요');
+    }));
+    if (explained) showAppToast(context, '학생들의 내 기록에 표시했어요');
   }
 
   void _onError() {
@@ -124,7 +146,7 @@ class _ReportScreenState extends State<ReportScreen> {
           else if (misses == null || questions == null)
             (_showSkeleton ? const _ReportSkeleton() : const SizedBox.shrink())
           else
-            _ReportBody(misses: misses, questions: questions),
+            _ReportBody(misses: misses, questions: questions, explained: _explained, onExplain: _setExplained),
         ],
       ),
     );
@@ -133,10 +155,14 @@ class _ReportScreenState extends State<ReportScreen> {
 
 /// 리포트 본문: 결론 카드(또는 기록 적음) → 전체 숫자 → 많이 놓친 구간 → 공감 많은 질문.
 class _ReportBody extends StatelessWidget {
-  const _ReportBody({required this.misses, required this.questions});
+  const _ReportBody({required this.misses, required this.questions, required this.explained, required this.onExplain});
 
   final List<MissRecord> misses;
   final List<Question> questions;
+
+  /// ‘설명 완료’로 표시한 슬라이드들.
+  final Set<int> explained;
+  final void Function(int slide, bool explained) onExplain;
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +194,13 @@ class _ReportBody extends StatelessWidget {
         // 기록이 적어도 있는 구간은 그대로 보여 준다(S9.too_few). 기록이 하나도 없으면 영역을 숨긴다.
         if (top.isNotEmpty) ...[
           const _SectionTitle('많이 놓친 구간'),
-          for (final (i, b) in top.indexed) _BucketRow(rank: i + 1, bucket: b),
+          for (final (i, b) in top.indexed)
+            _BucketRow(
+              rank: i + 1,
+              bucket: b,
+              explained: explained.contains(b.topSlide),
+              onExplain: (value) => onExplain(b.topSlide, value),
+            ),
         ],
         const _SectionTitle('공감 많은 질문'),
         if (questions.isEmpty)
@@ -274,11 +306,14 @@ class _SectionTitle extends StatelessWidget {
 /// 왼쪽 40×40 칸의 순위 숫자(DESIGN 7.6 ‘아이콘/숫자’).
 Widget _rank(int rank) => Text('$rank', style: AppText.tabular(AppText.body1Strong).copyWith(color: AppColors.ink));
 
-/// 많이 놓친 구간 한 줄: 순위 · ‘슬라이드 12’ + ‘09:23’ · 오른쪽 ‘7명’. 누를 수 없음.
+/// 많이 놓친 구간 한 줄: 순위 · ‘슬라이드 12’ + ‘09:23’ · 오른쪽 ‘7명’과 [설명 완료] 버튼.
+/// 표시하면 시각 옆에 ‘설명 완료’ 배지가 붙고 버튼은 [완료 취소]로 바뀐다.
 class _BucketRow extends StatelessWidget {
-  const _BucketRow({required this.rank, required this.bucket});
+  const _BucketRow({required this.rank, required this.bucket, required this.explained, required this.onExplain});
   final int rank;
   final MinuteBucket bucket;
+  final bool explained;
+  final ValueChanged<bool> onExplain;
 
   @override
   Widget build(BuildContext context) {
@@ -287,9 +322,27 @@ class _BucketRow extends StatelessWidget {
       leading: _rank(rank),
       title: '슬라이드 ${bucket.topSlide}',
       subtitle: hhmm(bucket.minute),
-      trailing: Text(
-        '${bucket.students}명',
-        style: AppText.tabular(AppText.body1Strong).copyWith(color: AppColors.ink),
+      badge: explained ? const AppBadge(label: '설명 완료') : null,
+      // Wrap: 글씨를 키워 한 줄에 안 들어가면 버튼이 아래로 내려간다(N6).
+      trailing: Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.s12,
+        children: [
+          Text(
+            '${bucket.students}명',
+            style: AppText.tabular(AppText.body1Strong).copyWith(color: AppColors.ink),
+          ),
+          // IntrinsicWidth: AppButton이 남는 너비만큼 늘어나지 않게(S6 [메모 추가]와 같은 이유).
+          IntrinsicWidth(
+            child: AppButton(
+              label: explained ? '완료 취소' : '설명 완료',
+              size: AppButtonSize.small,
+              variant: AppButtonVariant.weak,
+              onPressed: () => onExplain(!explained),
+            ),
+          ),
+        ],
       ),
     );
   }

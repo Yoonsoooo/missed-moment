@@ -12,6 +12,8 @@ import 'package:missed_moment/services/fake_backend.dart';
 import 'package:missed_moment/services/models.dart';
 import 'package:missed_moment/services/services.dart';
 import 'package:missed_moment/theme/app_theme.dart';
+import 'package:missed_moment/widgets/app_badge.dart';
+import 'package:missed_moment/widgets/app_button.dart';
 import 'package:missed_moment/widgets/app_skeleton.dart';
 import 'package:provider/provider.dart';
 
@@ -205,6 +207,38 @@ void main() {
     expect(find.text('슬라이드 4 · 3명'), findsOneWidget);
   });
 
+  testWidgets('[설명 완료]를 누르면 배지와 [완료 취소], 다시 누르면 되돌아감 (S9.explained, FB2)', (tester) async {
+    await makeClass(tester);
+    for (final s in ['a', 'b', 'c']) {
+      await miss(tester, s, 5, at(2));
+    }
+    await open(tester);
+    Future<Set<int>> saved() async => (await tester.runAsync(() => backend.watchClass(room.id).first))!.explainedSlides;
+
+    await tester.tap(find.widgetWithText(AppButton, '설명 완료'));
+    await settle(tester);
+    expect(await saved(), {5});
+    expect(find.widgetWithText(AppBadge, '설명 완료'), findsOneWidget);
+    expect(find.text('학생들의 내 기록에 표시했어요'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(AppButton, '완료 취소'));
+    await settle(tester);
+    expect(await saved(), isEmpty);
+    expect(find.byType(AppBadge), findsNothing);
+  });
+
+  testWidgets('설명 완료를 서버가 거절하면 되돌아가고 토스트 (S9.explained, FB2)', (tester) async {
+    await makeClass(tester);
+    await miss(tester, 'a', 5, at(2));
+    await open(tester);
+    backend.rejectNextWrite = true;
+    await tester.tap(find.widgetWithText(AppButton, '설명 완료'));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AppBadge), findsNothing);
+    expect(find.text('표시하지 못했어요. 다시 눌러 주세요'), findsOneWidget);
+  });
+
   testWidgets('0.3초 넘게 불러오면 스켈레톤, 그 전에는 아무것도 없음 (S9.loading)', (tester) async {
     await makeClass(tester);
     final misses = _ControlledMisses(backend)..hang = true;
@@ -213,6 +247,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MultiProvider(
       providers: [
+        Provider<ClassService>.value(value: backend),
         Provider<MissService>.value(value: misses),
         Provider<QuestionService>.value(value: backend),
       ],

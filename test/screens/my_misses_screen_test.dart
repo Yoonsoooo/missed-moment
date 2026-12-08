@@ -26,10 +26,14 @@ void main() {
   const me = 'me';
   late FakeBackend backend;
   late ClassRoom room;
-  final now = DateTime(2026, 12, 6, 9, 30);
+  final start = DateTime(2026, 12, 6, 9, 30);
+  late DateTime now; // 테스트 안에서 시간을 앞으로 보낼 수 있다
   final nav = GlobalKey<NavigatorState>();
 
-  setUp(() => backend = FakeBackend(latency: Duration.zero, random: Random(7), clock: () => now));
+  setUp(() {
+    now = start;
+    backend = FakeBackend(latency: Duration.zero, random: Random(7), clock: () => now);
+  });
 
   /// 첫 화면(S1 대신) 위에 학생 수업 틀을 띄운다 — 나가기 테스트에서 첫 화면으로 돌아오는지 보려고.
   Future<void> openClass(WidgetTester tester) async {
@@ -117,6 +121,82 @@ void main() {
     backend.online = true;
     await settle(tester);
     expect(find.text('보내는 중'), findsNothing);
+  });
+
+  testWidgets('교수님이 ‘설명 완료’한 슬라이드의 기록에만 배지, 되돌리면 사라짐 (S6.success, FB2)', (tester) async {
+    await openClass(tester);
+    await miss(tester, slide: 3, minutesAgo: 5);
+    await miss(tester, slide: 4, minutesAgo: 1);
+    await goMyMoments(tester);
+    expect(find.text('설명 완료'), findsNothing);
+
+    backend.setExplained(classId: room.id, slide: 3, explained: true);
+    await settle(tester);
+    expect(find.text('설명 완료'), findsOneWidget);
+
+    backend.setExplained(classId: room.id, slide: 3, explained: false);
+    await settle(tester);
+    expect(find.text('설명 완료'), findsNothing);
+  });
+
+  group('방금 기록 취소 (S5.undo, FB3)', () {
+    Future<List<MissRecord>> saved(WidgetTester tester) async =>
+        (await tester.runAsync(() => backend.watchMisses(room.id).first))!;
+
+    Future<void> press(WidgetTester tester) async {
+      await tester.tap(find.text('놓쳤어요'));
+      await settle(tester);
+    }
+
+    testWidgets('누르면 나타나고, 취소하면 기록이 지워지고 바로 다시 누를 수 있다. 버튼 자리는 움직이지 않는다', (tester) async {
+      await openClass(tester);
+      expect(find.text('방금 기록 취소'), findsNothing);
+      await press(tester);
+      expect(await saved(tester), hasLength(1));
+      final top = tester.getTopLeft(find.text('놓쳤어요'));
+
+      await tester.tap(find.text('방금 기록 취소'));
+      await settle(tester);
+      expect(await saved(tester), isEmpty);
+      expect(find.text('기록을 취소했어요'), findsOneWidget);
+      expect(find.textContaining('기록됨'), findsNothing);
+      expect(find.text('방금 기록 취소'), findsNothing);
+
+      await press(tester);
+      expect(await saved(tester), hasLength(1));
+      expect(tester.getTopLeft(find.text('놓쳤어요')), top);
+    });
+
+    testWidgets('10초가 지나면 사라지고 쿨다운은 이어진다', (tester) async {
+      await openClass(tester);
+      await press(tester);
+      now = now.add(const Duration(seconds: 9));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('방금 기록 취소'), findsOneWidget);
+      now = now.add(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('방금 기록 취소'), findsNothing);
+      expect(find.textContaining('기록됨'), findsOneWidget);
+    });
+
+    testWidgets('서버가 취소를 거절하면 기록이 되돌아오고 토스트', (tester) async {
+      await openClass(tester);
+      await press(tester);
+      backend.rejectNextWrite = true;
+      await tester.tap(find.text('방금 기록 취소'));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(await saved(tester), hasLength(1));
+      expect(find.text('기록을 취소하지 못했어요'), findsOneWidget);
+    });
+
+    testWidgets('수업이 끝나면 취소 버튼도 사라진다', (tester) async {
+      await openClass(tester);
+      await press(tester);
+      await tester.runAsync(() => backend.endClass(room.id));
+      await settle(tester);
+      expect(find.text('방금 기록 취소'), findsNothing);
+    });
   });
 
   testWidgets('메모 시트에서 메모를 저장하면 닫히고 토스트·‘메모 있음’ (S6.memo_editing, S6.memo_saved)', (tester) async {

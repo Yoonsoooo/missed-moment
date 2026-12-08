@@ -8,7 +8,7 @@
 // 쓰기 함수는 두 종류다(ARCHITECTURE 6.2, PRD Q28 ②).
 //  1) 기다리는 쓰기 — createClass·joinClass·endClass.
 //     서버 확인이 꼭 필요하다(코드 겹침, 없는 코드, 종료). 끊겨 있으면 예외로 끝난다.
-//  2) 기다리지 않는 쓰기 — recordMiss·updateMissSlide·saveMemo·setSlide·postQuestion·setLike.
+//  2) 기다리지 않는 쓰기 — recordMiss·cancelMiss·updateMissSlide·saveMemo·setSlide·setExplained·postQuestion·setLike.
 //     기기에 먼저 반영되어 구독 중인 화면이 바로 바뀌고, 서버에는 연결되는 대로 보내진다.
 //     돌려주는 Future는 “서버가 받았을 때” 끝나므로 화면은 **await 하지 않는다**
 //     (끊겨 있으면 끝나지 않아 화면이 멈춘 것처럼 보인다). 서버가 나중에 거절하면 그 Future가 오류로 끝나니
@@ -69,6 +69,10 @@ abstract class ClassService {
   /// [기다리지 않음] 현재 슬라이드를 바꾼다(S8, R3). [kMinSlide]~[kMaxSlide] 밖이면 바로 ArgumentError.
   Future<void> setSlide({required String classId, required int slide});
 
+  /// [기다리지 않음] 이 슬라이드를 ‘설명 완료’로 표시하거나(true) 되돌린다(false) — S9, 학우 피드백 FB2.
+  /// 만든 교수님만 할 수 있고 끝난 수업에서도 된다. 학생 S6에는 [watchClass]로 바로 보인다.
+  Future<void> setExplained({required String classId, required int slide, required bool explained});
+
   /// [기다림] 수업을 끝낸다(S8 → S9, D2). 끊겨 있으면 예외 — S8에서 오류로 보여 준다.
   Future<void> endClass(String classId);
 
@@ -91,6 +95,10 @@ abstract class MissService {
     required int slide,
     DateTime? at,
   });
+
+  /// [기다리지 않음] 방금 남긴 내 기록을 지운다(S5 [방금 기록 취소], 학우 피드백 FB3).
+  /// 남의 기록·오래된 기록·끝난 수업의 기록은 보안 규칙이 거절한다.
+  Future<void> cancelMiss({required String classId, required String missId});
 
   /// 이 수업의 모든 기록을 시각 순으로 실시간으로 받는다. 집계는 miss_rules.dart로 한다.
   /// 내 기록(S6)은 여기서 `studentId == 내 uid`만 고른다(ARCHITECTURE 4.1).

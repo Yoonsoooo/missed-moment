@@ -3,6 +3,7 @@
 //
 // firebase_options.dart의 키는 공개 식별자라서, 실제로 데이터를 지키는 것은 이 규칙이다.
 // 원칙: 로그인(익명 포함)한 사람만 읽고, 내 것만 쓰고, 기록은 지우지 않는다(ARCHITECTURE 5장).
+//       예외: 방금 잘못 누른 내 기록은 취소할 수 있다(학우 피드백 FB3).
 // 배포: firebase deploy --only firestore:rules --project missed-moment-ys1112
 // ─────────────────────────────────────────────────────────────
 rules_version = '2';
@@ -39,12 +40,15 @@ service cloud.firestore {
         && request.resource.data.status == 'live'
         && request.resource.data.currentSlide == 1;
 
-      // 바꾸기: 만든 교수님만, 슬라이드 번호와 상태(종료)만(R3, D2).
+      // 바꾸기: 만든 교수님만, 슬라이드 번호·상태(종료)·설명 완료 목록만(R3, D2, 학우 피드백 FB2).
       allow update: if signedIn()
         && resource.data.ownerId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentSlide', 'status'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentSlide', 'status', 'explainedSlides'])
         && validSlide(request.resource.data.currentSlide)
-        && request.resource.data.status in ['live', 'ended'];
+        && request.resource.data.status in ['live', 'ended']
+        // 설명 완료 목록: 예전 수업에는 없을 수 있다. 슬라이드가 1~999라서 999개까지.
+        && request.resource.data.get('explainedSlides', []) is list
+        && request.resource.data.get('explainedSlides', []).size() <= 999;
 
       allow delete: if false;
 
@@ -57,7 +61,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // ‘놓쳤어요’ 기록: 내 익명 ID로, 진행 중인 수업에만 남길 수 있다. 지울 수 없다.
+      // ‘놓쳤어요’ 기록: 내 익명 ID로, 진행 중인 수업에만 남길 수 있다.
       // 고치기는 내 기록의 슬라이드 번호만(A2) — 시각·학생 ID는 잠금. 메모는 여기 없다(users/{uid}/notes, A1).
       match /misses/{missId} {
         allow read: if signedIn();
@@ -72,7 +76,12 @@ service cloud.firestore {
           && resource.data.studentId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slide'])
           && validSlide(request.resource.data.slide);
-        allow delete: if false;
+        // 지우기는 [방금 기록 취소]만(FB3): 내 기록, 진행 중인 수업, 누른 지 5분 안.
+        // 버튼은 10초만 보이지만, 전송이 늦거나 기기 시계가 조금 틀린 경우를 생각해 넉넉히 둔다.
+        allow delete: if signedIn()
+          && resource.data.studentId == request.auth.uid
+          && request.time < resource.data.createdAt + duration.value(5, 'm')
+          && classIsLive(classId);
       }
 
       // 질문(F7): 쓴 사람 = 나, 1~200자(P2), 공감 0으로 시작, 진행 중인 수업에만.

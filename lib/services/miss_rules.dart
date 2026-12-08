@@ -14,6 +14,9 @@ import 'models.dart';
 /// 누른 뒤 버튼이 잠기는 시간(R1). 매직 넘버 대신 이름 있는 상수(AGENTS 4.2).
 const Duration kMissCooldown = Duration(seconds: 30);
 
+/// 누른 뒤 [방금 기록 취소]를 보여 주는 시간(학우 피드백 FB3). 보안 규칙은 전송 지연·시계 오차를 생각해 5분까지 받아 준다.
+const Duration kMissUndoWindow = Duration(seconds: 10);
+
 /// 급증 기준의 최소 인원(P6).
 const int kSpikeMinStudents = 3;
 

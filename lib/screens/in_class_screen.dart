@@ -9,6 +9,7 @@
 //
 // S5(이 파일의 _MissTab): 학생이 ‘놓쳤어요’를 누르는 화면(PRD F4).
 //   - 누르면 햅틱 한 번 + 시각·현재 슬라이드로 기록(R2) → 30초 잠김(R1, kMissCooldown).
+//   - 누른 뒤 10초 동안 [방금 기록 취소] — 잘못 눌렀을 때 바로 지운다(학우 피드백 FB3, kMissUndoWindow).
 //   - 버튼 아래 인원 문구는 P5 규칙(miss_rules.dart countMessage).
 //   - 교수님이 슬라이드를 넘기면 머리의 슬라이드 번호가 실시간으로 바뀐다(R3, watchClass).
 // S6은 my_misses_screen.dart, S7은 question_board_screen.dart.
@@ -249,6 +250,9 @@ class _MissTabState extends State<_MissTab> {
   /// 이 시각까지 버튼이 잠긴다(R1). null이면 잠기지 않음.
   DateTime? _cooldownUntil;
 
+  /// 방금 남긴 기록. 이 기록을 누른 지 [kMissUndoWindow]가 지나기 전까지 [방금 기록 취소]를 보여 준다.
+  MissRecord? _undoable;
+
   StreamSubscription<List<MissRecord>>? _sub;
   Timer? _ticker;
 
@@ -271,7 +275,10 @@ class _MissTabState extends State<_MissTab> {
     final now = widget.clock();
     HapticFeedback.mediumImpact(); // 햅틱 한 번(N2 — 소리·진동 패턴 없음)
     // 저장 응답을 기다리지 않고 바로 잠근다 — 연타로 두 번 저장되는 것을 막는다(R1).
-    setState(() => _cooldownUntil = now.add(kMissCooldown));
+    setState(() {
+      _cooldownUntil = now.add(kMissCooldown);
+      _undoable = null;
+    });
     try {
       final result = await context.read<MissService>().recordMiss(
             classId: widget.room.id,
@@ -282,6 +289,7 @@ class _MissTabState extends State<_MissTab> {
       // 서버 응답은 기다리지 않는다(ARCHITECTURE 6.2, Q28 ②) — 끊겨 있어도 바로 ‘기록됨’.
       // 서버가 나중에 거절했을 때만 알려 준다(거절된 기록은 저장소가 목록에서 되돌린다).
       unawaited(result.sent.catchError((Object _) => _recordFailed()));
+      if (mounted) setState(() => _undoable = result.record);
     } catch (_) {
       _recordFailed();
     }
@@ -289,8 +297,24 @@ class _MissTabState extends State<_MissTab> {
 
   void _recordFailed() {
     if (!mounted) return;
-    setState(() => _cooldownUntil = null); // 저장 실패면 잠금을 풀어 다시 누를 수 있게
+    // 저장 실패면 잠금을 풀어 다시 누를 수 있게
+    setState(() {
+      _cooldownUntil = null;
+      _undoable = null;
+    });
     showAppToast(context, '기록하지 못했어요. 다시 눌러 주세요');
+  }
+
+  /// [방금 기록 취소]: 기록을 지우고 버튼 잠금도 푼다. 서버 응답은 기다리지 않고(Q28 ②), 거절될 때만 알린다.
+  void _undo(MissRecord record) {
+    setState(() {
+      _cooldownUntil = null;
+      _undoable = null;
+    });
+    showAppToast(context, '기록을 취소했어요');
+    unawaited(context.read<MissService>().cancelMiss(classId: widget.room.id, missId: record.id).catchError((Object _) {
+      if (mounted) showAppToast(context, '기록을 취소하지 못했어요');
+    }));
   }
 
   @override
@@ -312,6 +336,10 @@ class _MissTabState extends State<_MissTab> {
     final iPressed = _records.any((r) => r.studentId == widget.studentId && minuteOf(r.createdAt) == minute);
     final studentsNow = studentsInMinute(_records, minute);
     final message = ended ? null : countMessage(studentsNow: studentsNow, iPressedThisMinute: iPressed);
+
+    // 취소할 수 있는 기록: 수업 중이고, 누른 지 10초가 안 됐을 때만.
+    final undoable = _undoable;
+    final canUndo = !ended && undoable != null && now.isBefore(undoable.createdAt.add(kMissUndoWindow));
 
     final semantics = switch (state) {
       MissButtonState.cooldown => '기록됨, $secondsLeft초 후 다시 누를 수 있어요',
@@ -349,6 +377,21 @@ class _MissTabState extends State<_MissTab> {
                     duration: MediaQuery.of(context).disableAnimations ? Duration.zero : AppMotion.countChange,
                     child: _CountMessage(key: ValueKey(message), message: message, students: studentsNow),
                   ),
+                  // 버튼이 나타나고 사라질 때 [놓쳤어요]가 위아래로 움직이지 않게 자리를 늘 비워 둔다.
+                  if (!ended)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: AppSize.minTouchTarget),
+                      child: canUndo
+                          ? TextButton(
+                              onPressed: () => _undo(undoable),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.inkSecondary,
+                                minimumSize: const Size.square(AppSize.minTouchTarget),
+                              ),
+                              child: const Text('방금 기록 취소'),
+                            )
+                          : null,
+                    ),
                   // S5.class_ended: 버튼 자리에 ‘수업이 끝났어요’(MissButton) + [내 기록 보기].
                   if (ended) ...[
                     const SizedBox(height: AppSpacing.s16),

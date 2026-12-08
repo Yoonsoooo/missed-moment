@@ -5,6 +5,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:missed_moment/screens/dashboard_screen.dart';
 import 'package:missed_moment/services/fake_backend.dart';
@@ -146,6 +147,44 @@ void main() {
     expect(find.text('슬라이드 4에서 3명이 놓쳤어요'), findsNothing);
   });
 
+  testWidgets('급증 알림을 끄면 배너가 접히고 새로 뜨지 않음, 그래프는 그대로, 켜면 다시 뜸 (S8.spike_muted, FB1)', (tester) async {
+    await openDashboard(tester);
+    Future<void> spike() async {
+      for (final s in ['s1', 's2', 's3']) {
+        backend.recordMiss(classId: room.id, studentId: s, slide: 1, at: now);
+      }
+      await settle(tester);
+    }
+
+    Future<void> press(String label) async {
+      // 앞서 띄운 토스트(2.5초)가 버튼 위를 가리고 있으면 사라질 때까지 기다린다.
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
+      await tester.tap(find.text(label));
+    }
+
+    const banner = '슬라이드 1에서 3명이 놓쳤어요';
+    await spike();
+    expect(find.text(banner), findsOneWidget);
+
+    await press('급증 알림 끄기');
+    await settle(tester);
+    expect(find.text(banner), findsNothing);
+
+    now = now.add(const Duration(minutes: 1));
+    await spike();
+    expect(find.text(banner), findsNothing);
+    expect(find.text('09:24 · 3명'), findsOneWidget, reason: '그래프와 결론 한 줄은 그대로');
+
+    await press('급증 알림 켜기');
+    await settle(tester);
+    now = now.add(const Duration(minutes: 1));
+    await spike();
+    expect(find.text(banner), findsOneWidget);
+  });
+
   testWidgets('끊기면 띠·마지막 업데이트·슬라이드 버튼 막기, 다시 연결되면 풀림 (S8.disconnected, P4)', (tester) async {
     await openDashboard(tester);
     backend.online = false;
@@ -236,6 +275,26 @@ void main() {
     expect(find.text('수업을 종료하지 못했어요. 다시 시도해 주세요'), findsOneWidget);
     expect(find.text('수업을 종료할까요?'), findsOneWidget, reason: '시트는 열린 채로');
     expect((await stored(tester))!.status, ClassStatus.live);
+  });
+
+  testWidgets('폭 360·글씨 200%에서도 뒤로 가기 버튼이 있는 대시보드가 넘치지 않는다 (N6, G3)', (tester) async {
+    // 실제 글꼴로 재야 한다 — 테스트 기본 글꼴은 글자 폭이 훨씬 넓어 없는 넘침이 생긴다.
+    await tester.runAsync(() async {
+      final font = FontLoader('Pretendard');
+      for (final weight in ['Regular', 'SemiBold', 'Bold']) {
+        font.addFont(rootBundle.load('assets/fonts/Pretendard-$weight.otf'));
+      }
+      await font.load();
+    });
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openDashboard(tester);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.text('급증 알림 끄기'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('뒤로 가기 → 나가기 확인, [계속 있기]면 그대로, [나가기]면 첫 화면 (S8.leave_confirm)', (tester) async {

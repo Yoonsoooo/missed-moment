@@ -103,8 +103,11 @@
 | F8 | 요약 리포트 | MVP | 최윤수 | S9 |
 | F9 | 내 수업 목록 | 필수 화면 | 최윤수 | S4 |
 | X1 | 급증 알림 배너 | 추가 | 최윤수 | S8 |
-| X2 | 질문 공감순 정렬 | 추가 | 최윤수 | S7 |
+| X2 | 질문 공감순 정렬 (구현 2026-12-08, FB4) | 추가 | 최윤수 | S7 |
 | X3 | 수업 기록 내보내기 | 추가 | 최윤수 | S9 |
+| FB1 | 급증 알림 끄기 (학우 피드백) | 추가 | 최윤수 | S8 |
+| FB2 | 설명 완료 표시 (학우 피드백) | 추가 | 최윤수 | S9 → S6 |
+| FB3 | 방금 기록 취소 (학우 피드백) | 추가 | 최윤수 | S5 |
 
 - **MVP(필수 기능):** 입장(F1~F3) · ‘놓쳤어요’ 기록(F4) · 실시간 그래프(F5) · 질문 작성(F7) · 요약 리포트(F8).
 - **필수 화면:** 9개 화면(6장)은 모두 존재해야 한다. F6·F9는 MVP 기능 목록에는 없지만 화면은 필수다.
@@ -228,7 +231,7 @@
 Firebase 프로젝트 `missed-moment-ys1112`, Firestore 위치 `asia-northeast3`(서울), 보안 규칙은 저장소 루트 `firestore.rules`(2026-11-12).
 
 ```text
-classes/{classId}                        title, code, ownerId, currentSlide, status('live'|'ended'), createdAt
+classes/{classId}                        title, code, ownerId, currentSlide, status('live'|'ended'), createdAt, explainedSlides[]
 classes/{classId}/participants/{uid}     joinedAt                      ← 참여 인원(P6)
 classes/{classId}/misses/{missId}        studentId, slide, createdAt, minute   ← slide는 본인이 고칠 수 있음(A2)
 classes/{classId}/questions/{questionId} text, authorId, likedBy[], createdAt   ← 공감 수 = likedBy 길이(A3)
@@ -374,3 +377,4 @@ users/{uid}/notes/{missId}               classId, memo, updatedAt       ← 메�
 | 2026-11-29 | 0.2 | Q14·Q28·Q29 결정(윤수 — 단계 8 제안대로). 단계 9 시작 |
 | 2026-11-30 | 0.2 | Q28 ③ 반영 완료 기록(단계 9-2) |
 | 2026-12-07 | 0.2 | Q30 추가(끝난 수업 리포트 문구) |
+| 2026-12-08 | 0.2 | 5.1에 학우 피드백 기능 FB1~FB3 추가(사용자 선택), X2 구현 표시. 전체 판단은 `FEEDBACK.md` |

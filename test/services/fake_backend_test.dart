@@ -104,6 +104,31 @@ void main() {
     });
   });
 
+  group('학우 피드백 (FB2·FB3)', () {
+    test('방금 기록 취소는 그 기록만 지우고, 끝난 수업이면 서버가 거절해 되돌린다', () async {
+      final room = await backend.createClass(title: '자료구조', ownerId: 'prof');
+      final a = await backend.recordMiss(classId: room.id, studentId: 's1', slide: 1);
+      final b = await backend.recordMiss(classId: room.id, studentId: 's2', slide: 1);
+      await backend.cancelMiss(classId: room.id, missId: a.record.id);
+      expect((await backend.watchMisses(room.id).first).map((r) => r.id), [b.record.id]);
+
+      await backend.endClass(room.id);
+      await expectLater(backend.cancelMiss(classId: room.id, missId: b.record.id), throwsStateError);
+      expect(await backend.watchMisses(room.id).first, hasLength(1));
+    });
+
+    test('설명 완료는 끝난 수업에서도 표시하고 되돌릴 수 있다. 슬라이드는 1~999', () async {
+      final room = await backend.createClass(title: '자료구조', ownerId: 'prof');
+      await backend.endClass(room.id);
+      await backend.setExplained(classId: room.id, slide: 3, explained: true);
+      await backend.setExplained(classId: room.id, slide: 3, explained: true);
+      expect((await backend.watchClass(room.id).first).explainedSlides, {3});
+      await backend.setExplained(classId: room.id, slide: 3, explained: false);
+      expect((await backend.watchClass(room.id).first).explainedSlides, isEmpty);
+      expect(() => backend.setExplained(classId: room.id, slide: 0, explained: true), throwsArgumentError);
+    });
+  });
+
   group('내 수업 목록 (S4, A4)', () {
     test('개설은 교수님, 참여는 학생으로 최근 순. 다시 들어오면 맨 위로', () async {
       final a = await backend.createClass(title: 'A 수업', ownerId: 'me');
