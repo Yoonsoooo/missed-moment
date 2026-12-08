@@ -267,15 +267,36 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
     // 문서 ID를 먼저 만들고, 서버 응답은 기다리지 않는다.
     // 기기 시각을 그대로 저장한다 — 학생 화면의 1분 구간과 같은 기준(ARCHITECTURE 6.4).
     final ref = _misses(classId).doc();
-    final sent = _noWait(ref.set({
-      'studentId': studentId,
-      'slide': slide,
-      'createdAt': Timestamp.fromDate(time),
-      'minute': Timestamp.fromDate(minute),
-    }));
+    final sent = _noWait(_orClassEnded(
+      classId,
+      ref.set({
+        'studentId': studentId,
+        'slide': slide,
+        'createdAt': Timestamp.fromDate(time),
+        'minute': Timestamp.fromDate(minute),
+      }),
+    ));
     final record =
         MissRecord(id: ref.id, classId: classId, studentId: studentId, createdAt: time, slide: slide, pending: true);
     return MissResult(record: record, counted: counted, sent: sent);
+  }
+
+  /// 서버가 [sent]를 거절했는데 수업이 이미 끝나 있으면 ClassEndedException으로 바꾼다(REVIEW R4).
+  /// 화면이 아는 수업 상태는 거절보다 늦게 바뀔 수 있어서 서버에 다시 묻는다. 묻지 못하면 원래 오류 그대로.
+  Future<void> _orClassEnded(String classId, Future<void> sent) async {
+    try {
+      await sent;
+    } on FirebaseException {
+      var ended = false;
+      try {
+        final doc = await _classes.doc(classId).get(_fromServer).timeout(kServerTimeout);
+        ended = doc.data()?['status'] == 'ended';
+      } catch (_) {
+        // 확인하지 못함 → 아래에서 원래 오류를 그대로 던진다.
+      }
+      if (ended) throw const ClassEndedException();
+      rethrow;
+    }
   }
 
   @override

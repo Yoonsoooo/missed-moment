@@ -302,6 +302,33 @@ void main() {
     expect(find.text('내가 놓친 순간'), findsOneWidget);
   });
 
+  testWidgets('끊긴 동안 누른 기록은 그사이 수업이 끝났으면 사라지고, 끝나서 저장하지 못했다고 알린다 (S5.class_ended, REVIEW R4)', (tester) async {
+    await openClass(tester);
+    backend.online = false;
+    await tester.tap(find.text('놓쳤어요'));
+    await settle(tester);
+    expect(find.textContaining('기록됨'), findsOneWidget);
+
+    backend.endClassElsewhere(room.id);
+    backend.online = true;
+    await settle(tester);
+
+    expect(find.text('수업이 끝나서 저장하지 못했어요'), findsOneWidget);
+    expect(find.text('기록하지 못했어요. 다시 눌러 주세요'), findsNothing);
+    expect(find.text('수업이 끝났어요'), findsOneWidget);
+    expect((await tester.runAsync(() => backend.watchMisses(room.id).first))!, isEmpty);
+  });
+
+  testWidgets('수업 중에 서버가 거절하면 다시 눌러 달라고 알리고 바로 다시 누를 수 있다 (S5)', (tester) async {
+    await openClass(tester);
+    backend.rejectNextWrite = true;
+    await tester.tap(find.text('놓쳤어요'));
+    await settle(tester);
+
+    expect(find.text('기록하지 못했어요. 다시 눌러 주세요'), findsOneWidget);
+    expect(find.textContaining('기록됨'), findsNothing);
+  });
+
   testWidgets('뒤로 가기 → 나가기 확인, [계속 있기]면 그대로, [나가기]면 첫 화면 (S5.leave_confirm)', (tester) async {
     await openClass(tester);
     await tester.tap(find.byType(BackButton));

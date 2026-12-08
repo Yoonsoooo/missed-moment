@@ -26,6 +26,32 @@ const double kSpikeRatio = 0.3;
 /// 대시보드 그래프에 보이는 시간(분) = 막대 수. 막대 하나가 1분이다.
 const int kChartMinutes = 15;
 
+/// 폰 시계가 이만큼까지 틀린 기록은 그대로 집계한다(REVIEW R5). 이보다 더 틀리면 뺀다.
+const Duration kClockTolerance = Duration(minutes: 5);
+
+/// 시각이 크게 틀린 기록을 뺀, 교수님 화면(S8·S9) 집계용 기록(REVIEW R5).
+///
+/// 기록 시각은 학생 폰의 시계라서(ARCHITECTURE 6.4), 한 명의 시계만 틀려도 그래프가 그 시각까지 늘어나
+/// 다른 학생의 기록이 안 보이게 된다. 그래서 있을 수 없는 시각의 기록은 세지 않는다. 학생의 ‘내 기록’(S6)에는 그대로 남는다.
+/// - 수업을 만든 시각([classStart], 서버 시각)보다 한참 전이면 뺀다.
+/// - 지금([now])보다 한참 뒤면 뺀다. 단, 절반 넘는 학생이 그러면 [now]를 준 교수님 기기의 시계가 틀린 것이니 빼지 않는다.
+List<MissRecord> plausibleRecords(
+  Iterable<MissRecord> records, {
+  required DateTime classStart,
+  required DateTime now,
+}) {
+  final earliest = classStart.subtract(kClockTolerance);
+  final latest = now.add(kClockTolerance);
+  final sinceStart = records.where((r) => !r.createdAt.isBefore(earliest)).toList();
+  final students = {for (final r in sinceStart) r.studentId};
+  final ahead = {
+    for (final r in sinceStart)
+      if (r.createdAt.isAfter(latest)) r.studentId,
+  };
+  if (ahead.length * 2 > students.length) return sinceStart;
+  return sinceStart.where((r) => !r.createdAt.isAfter(latest)).toList();
+}
+
 /// 시각을 고정 1분 구간의 시작으로 내린다(PRD Q5 — 누른 시점부터 60초가 아님).
 /// 09:23:47 → 09:23:00. 그래프 막대와 구간이 같아야 교수님이 숫자를 맞춰 볼 수 있다.
 DateTime minuteOf(DateTime t) => DateTime(t.year, t.month, t.day, t.hour, t.minute);
@@ -67,11 +93,14 @@ List<MinuteBucket> timeline(List<MinuteBucket> buckets, DateTime now, {int maxBa
   if (buckets.isEmpty) return const [];
   final byMinute = {for (final b in buckets) b.minute: b};
   final end = minuteOf(now).isAfter(buckets.last.minute) ? minuteOf(now) : buckets.last.minute;
+  // 보여 줄 구간만 만든다 — 첫 기록이 아주 오래됐어도(끝난 수업을 며칠 뒤에 열 때 등) 느려지지 않는다(REVIEW R5).
+  final oldest = end.subtract(Duration(minutes: maxBars - 1));
+  final first = buckets.first.minute.isAfter(oldest) ? buckets.first.minute : oldest;
   final out = <MinuteBucket>[];
-  for (var m = buckets.first.minute; !m.isAfter(end); m = m.add(const Duration(minutes: 1))) {
+  for (var m = first; !m.isAfter(end); m = m.add(const Duration(minutes: 1))) {
     out.add(byMinute[m] ?? MinuteBucket(minute: m, students: 0, topSlide: 0));
   }
-  return out.length > maxBars ? out.sublist(out.length - maxBars) : out;
+  return out;
 }
 
 /// 이 구간에 놓친 학생 수.

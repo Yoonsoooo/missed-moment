@@ -230,6 +230,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 
 - `misses.createdAt`·`minute`은 **기기 시각**이다(지금 코드). 학생 화면의 30초 잠금·1분 구간과 같은 시계를 쓰기 위해서다.
 - 위험: 폰 시계가 몇십 초 틀리면 다른 학생과 다른 막대에 들어갈 수 있다. 보통 폰은 자동 시간 맞춤이라 작다고 보고, 단계 11에서 폰 2대 이상으로 확인한다. 문제가 크면 그때 서버 시각으로 바꾸는 안을 다시 연다.
+- **크게 틀린 시계(REVIEW R5):** 교수님 그래프(S8)와 리포트(S9)는 수업을 만든 시각(서버 시각)보다 5분 넘게 전이거나 지금보다 5분 넘게 뒤인 기록을 빼고 센다(`miss_rules`의 `plausibleRecords`). 학생의 ‘내 기록’에는 남는다. 절반 넘는 학생이 ‘뒤’로 나오면 교수님 기기의 시계가 틀린 것으로 보고 빼지 않는다. 한계: 수업 시간 안에서 틀린 시계는 알아낼 수 없고, 빠른 시계의 기록은 그 시각이 지나면 리포트에 다시 들어온다.
 
 ### 6.5 오류 → 화면 상태
 
@@ -241,6 +242,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 입력 범위 밖(이름·질문·슬라이드·메모) | `ArgumentError` (화면에서 먼저 막고, 규칙이 한 번 더 막음) | 각 입력 오류 |
 | 서버 확인이 필요한 요청 중 끊김 | 예외(`FirebaseException` 등) | 각 `*_error` / `network_error` |
 | 기다리지 않는 쓰기가 나중에 거절됨 | 실패 콜백 → 화면에 알림 | S5 토스트 ‘기록하지 못했어요’, S7.liked 되돌림 |
+| 끊긴 동안 누른 기록이 수업이 끝난 뒤에 닿음 | `recordMiss`의 `sent`가 `ClassEndedException`(거절되면 서버에 수업 상태를 다시 물어 확인) | S5.class_ended 토스트 ‘수업이 끝나서 저장하지 못했어요’. 화면을 이미 나갔으면 알림 없음 |
 | 구독 중 끊김 | 캐시 값 유지, `watchOnline` false | G1 띠, S8.disconnected, P4 |
 | 구독 오류(권한 등) | `Stream` 오류 | 각 `*.error` + [다시 시도] = 다시 구독 |
 
@@ -248,7 +250,7 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 
 - 4장 함수를 **전부** 같은 모양으로 구현한다(`// FAKE:`). 지연 흉내는 0이면 기다리지 않고, 스트림은 `StreamController`로 만든다(단계 7에서 알게 된 멈춤 방지).
 - 끊김 흉내: `fake.online = false`로 `watchOnline`을 바꿔 G1·P4를 위젯 테스트에서 확인한다. 끊긴 동안 기다리지 않는 쓰기는 바로 반영되고(`pending`), `online = true`로 돌리면 한꺼번에 보내진다. 기다리는 쓰기는 `StateError`.
-- 거절 흉내: `fake.rejectNextWrite = true`면 다음 기다리지 않는 쓰기 하나를 서버가 거절한 것처럼 되돌리고 `sent`를 오류로 끝낸다(S5 토스트·S6.memo_error·S7.liked). 끝난 수업의 기록·질문은 늘 거절된다(5장 규칙과 같게).
+- 거절 흉내: `fake.rejectNextWrite = true`면 다음 기다리지 않는 쓰기 하나를 서버가 거절한 것처럼 되돌리고 `sent`를 오류로 끝낸다(S5 토스트·S6.memo_error·S7.liked). 끝난 수업의 기록·질문은 **서버에 닿을 때** 거절된다(5장 규칙과 같게). 끊긴 동안 수업이 끝난 상황은 `fake.endClassElsewhere(classId)`.
 - 시각: `FakeBackend(clock: ...)`로 지금 시각을 고정할 수 있다.
 - `FAKE_BACKEND=true` 실행은 앱 하나 안에서만 데이터가 공유된다 — 폰 2대 확인은 Firebase로.
 
@@ -339,3 +341,4 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-12-08 | 0.2 | 3.1 `users/{uid}/classes.role`: 교수님이 자기 수업에 참여해도 역할을 학생으로 덮어쓰지 않음(REVIEW R3). 테스트 166개 |
 | 2026-12-08 | 0.2 | 학우 피드백: 3.1 `explainedSlides`, 4.1 `setExplained`·`cancelMiss`, 5장 규칙. 테스트 178개 |
 | 2026-12-08 | 0.2 | 5장: FB2·FB3 보안 규칙 배포. 8.2 추가: 실제 Firebase 2차 확인 |
+| 2026-12-08 | 0.2 | REVIEW R4·R5 고침: 6.4 크게 틀린 시계, 6.5 `ClassEndedException`, 7장 `endClassElsewhere`. 테스트 186개 |

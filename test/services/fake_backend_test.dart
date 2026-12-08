@@ -99,7 +99,7 @@ void main() {
       await backend.endClass(room.id);
       expect((await backend.watchClass(room.id).first).status, ClassStatus.ended);
       final r = await backend.recordMiss(classId: room.id, studentId: 's1', slide: 1);
-      await expectLater(r.sent, throwsStateError);
+      await expectLater(r.sent, throwsA(isA<ClassEndedException>()));
       expect(await backend.watchMisses(room.id).first, isEmpty);
     });
   });
