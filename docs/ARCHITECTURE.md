@@ -85,7 +85,7 @@ classes/{classId}/questions/{questionId}         [단계 9] 질문 (F7, A3)
   createdAt      timestamp  기기 시각
 
 users/{uid}/classes/{classId}                    [단계 9] 내 수업 목록 (F9, A4)
-  role           string  'student' | 'professor'
+  role           string  'student' | 'professor' — 만든 교수님이 자기 코드로 참여해도 'professor' 그대로
   title          string  수업 이름 (목록 표시용 복사본)
   joinedAt       timestamp  참여·개설 시각 (최근 순 정렬)
 
@@ -314,3 +314,4 @@ users/{uid}/notes/{missId}                       [단계 9] 내 메모 — 본�
 | 2026-12-07 | 0.2 | 5장·9장 5번: 점검표 실행 결과(27줄 기대와 같음, 4줄 판정 못 함) |
 | 2026-12-07 | 0.2 | 5장·9장 5번: 남은 4줄을 에뮬레이터로 확인, 점검표 31줄 완료 |
 | 2026-12-07 | 0.2 | 8.1 추가: 실제 Firebase 1차 확인 결과(브라우저 탭 2개). S8 종료 확인 시트 여백 고침. 테스트 164개 |
+| 2026-12-08 | 0.2 | 3.1 `users/{uid}/classes.role`: 교수님이 자기 수업에 참여해도 역할을 학생으로 덮어쓰지 않음(REVIEW R3). 테스트 166개 |

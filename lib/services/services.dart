@@ -57,7 +57,7 @@ abstract class ClassService {
   Future<ClassRoom> createClass({required String title, required String ownerId});
 
   /// [기다림] 코드로 수업을 찾아 참여한다. 없는 코드·끝난 수업은 결과로 알려 준다(예외 아님).
-  /// 참여하면 내 수업 목록에 학생 역할로 함께 기록한다(A4).
+  /// 참여하면 내 수업 목록에 학생 역할로 함께 기록한다(A4). 자기가 만든 수업이면 교수님 역할 그대로([ClassRoom.roleOf]).
   Future<JoinResult> joinClass({required String code, required String studentId});
 
   /// 수업 정보(제목·슬라이드·상태)를 실시간으로 받는다.

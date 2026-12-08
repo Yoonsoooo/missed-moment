@@ -36,6 +36,10 @@ class ClassRoom {
   final ClassStatus status;
   final DateTime createdAt;
 
+  /// 이 사람의 내 수업 목록(S4)에 적을 역할. 만든 사람은 자기 코드로 다시 들어와도 교수님이다 —
+  /// 학생으로 덮어쓰면 S4에서 대시보드·리포트로 돌아갈 수 없다.
+  ClassRole roleOf(String uid) => uid == ownerId ? ClassRole.professor : ClassRole.student;
+
   ClassRoom copyWith({int? currentSlide, ClassStatus? status}) => ClassRoom(
         id: id,
         title: title,

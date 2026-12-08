@@ -325,7 +325,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _ChartCard extends StatelessWidget {
   const _ChartCard({required this.bars, required this.peak, required this.participants, this.lastUpdate});
 
+  /// 최근 15분 막대. 비어 있으면 이 수업에 기록이 하나도 없다.
   final List<MinuteBucket> bars;
+
+  /// 막대 중 가장 많이 놓친 구간. null이면 최근 15분에 기록이 없다.
   final MinuteBucket? peak;
   final int participants;
   final DateTime? lastUpdate;
@@ -350,9 +353,17 @@ class _ChartCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.s12),
           ],
-          if (peak == null)
+          // 그래프는 최근 15분만 보여 준다. 기록이 하나도 없는 것(S8.empty)과 최근 15분만 조용한 것을 나눠서 말한다.
+          if (bars.isEmpty)
             const _EmptyChart()
-          else ...[
+          else if (peak == null) ...[
+            Text(
+              '최근 $kChartMinutes분 동안 놓친 학생이 없어요',
+              style: AppText.title3.copyWith(color: AppColors.ink),
+            ),
+            const SizedBox(height: AppSpacing.s20),
+            MissChart(bars: bars, participants: participants),
+          ] else ...[
             Text(
               '지금 슬라이드 ${peak.topSlide}에서 가장 많이 놓쳤어요',
               style: AppText.title3.copyWith(color: AppColors.ink),

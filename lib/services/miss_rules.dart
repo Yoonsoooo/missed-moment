@@ -20,6 +20,9 @@ const int kSpikeMinStudents = 3;
 /// 급증 기준의 참여 인원 비율(P6).
 const double kSpikeRatio = 0.3;
 
+/// 대시보드 그래프에 보이는 시간(분) = 막대 수. 막대 하나가 1분이다.
+const int kChartMinutes = 15;
+
 /// 시각을 고정 1분 구간의 시작으로 내린다(PRD Q5 — 누른 시점부터 60초가 아님).
 /// 09:23:47 → 09:23:00. 그래프 막대와 구간이 같아야 교수님이 숫자를 맞춰 볼 수 있다.
 DateTime minuteOf(DateTime t) => DateTime(t.year, t.month, t.day, t.hour, t.minute);
@@ -57,7 +60,7 @@ int _mostFrequentSlide(List<MissRecord> records) {
 
 /// 첫 기록 구간부터 [now] 구간까지 빈 구간(0명)을 채워서, 마지막 [maxBars]개만 돌려준다.
 /// 그래프에 기록이 없던 분도 빈 막대로 보여야 시간 흐름이 보인다.
-List<MinuteBucket> timeline(List<MinuteBucket> buckets, DateTime now, {int maxBars = 15}) {
+List<MinuteBucket> timeline(List<MinuteBucket> buckets, DateTime now, {int maxBars = kChartMinutes}) {
   if (buckets.isEmpty) return const [];
   final byMinute = {for (final b in buckets) b.minute: b};
   final end = minuteOf(now).isAfter(buckets.last.minute) ? minuteOf(now) : buckets.last.minute;

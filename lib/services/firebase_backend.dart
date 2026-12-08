@@ -193,7 +193,7 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
     final batch = _db.batch()
       ..set(_participants(room.id).doc(studentId), {'joinedAt': FieldValue.serverTimestamp()})
       ..set(_myClasses(studentId).doc(room.id), {
-        'role': 'student',
+        'role': room.roleOf(studentId).name, // 만든 교수님이면 'professor' 그대로, 아니면 'student'
         'title': room.title,
         'joinedAt': Timestamp.fromDate(DateTime.now()),
       });

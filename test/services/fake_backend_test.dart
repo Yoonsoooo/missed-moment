@@ -121,6 +121,14 @@ void main() {
       expect(mine.map((e) => e.classId), [b.id, c.id, a.id]);
       expect(await backend.watchMyClasses('nobody').first, isEmpty);
     });
+
+    test('교수님이 자기 수업 코드로 들어가도 목록의 역할은 교수님 그대로 (REVIEW R3)', () async {
+      final room = await backend.createClass(title: 'A 수업', ownerId: 'me');
+      final result = await backend.joinClass(code: room.code, studentId: 'me');
+      expect(result.outcome, JoinOutcome.joined); // 학생 화면을 미리 볼 수 있게 들어가기는 된다
+      final mine = await backend.watchMyClasses('me').first;
+      expect(mine.single.role, ClassRole.professor);
+    });
   });
 
   group('끊김 (G1·P4·N5, Q28)', () {

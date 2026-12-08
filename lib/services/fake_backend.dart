@@ -211,7 +211,7 @@ class FakeBackend implements ClassService, MissService, QuestionService {
     final room = live.first;
     _participants[room.id]!.add(studentId);
     _addMyClass(
-        studentId, MyClassEntry(classId: room.id, role: ClassRole.student, title: room.title, joinedAt: _clock()));
+        studentId, MyClassEntry(classId: room.id, role: room.roleOf(studentId), title: room.title, joinedAt: _clock()));
     _changes.add(null);
     return JoinResult(JoinOutcome.joined, room);
   }

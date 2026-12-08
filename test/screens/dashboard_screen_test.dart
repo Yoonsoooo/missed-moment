@@ -13,6 +13,7 @@ import 'package:missed_moment/services/services.dart';
 import 'package:missed_moment/theme/app_spacing.dart';
 import 'package:missed_moment/theme/app_theme.dart';
 import 'package:missed_moment/widgets/app_button.dart';
+import 'package:missed_moment/widgets/miss_chart.dart';
 import 'package:provider/provider.dart';
 
 /// 화면 전환·바텀시트 애니메이션이 끝날 만큼 시간을 흘린다(S8은 1초마다 다시 그려 pumpAndSettle이 끝나지 않음).
@@ -25,10 +26,14 @@ Future<void> settle(WidgetTester tester) async {
 void main() {
   late FakeBackend backend;
   late ClassRoom room;
-  final now = DateTime(2026, 11, 30, 9, 23, 10);
+  final start = DateTime(2026, 11, 30, 9, 23, 10);
+  late DateTime now; // 테스트 안에서 시간을 앞으로 보낼 수 있다
   final nav = GlobalKey<NavigatorState>();
 
-  setUp(() => backend = FakeBackend(latency: Duration.zero, random: Random(5), clock: () => now));
+  setUp(() {
+    now = start;
+    backend = FakeBackend(latency: Duration.zero, random: Random(5), clock: () => now);
+  });
 
   /// 첫 화면(S1 대신) 위에 S8을 띄운다 — 뒤로 가기 테스트에서 첫 화면으로 돌아오는지 보려고.
   Future<void> openDashboard(WidgetTester tester) async {
@@ -61,6 +66,32 @@ void main() {
     expect(find.text('아직 놓친 학생이 없어요'), findsOneWidget);
     expect(button(tester, '이전 슬라이드').onPressed, isNull);
     expect(button(tester, '다음 슬라이드').onPressed, isNotNull);
+  });
+
+  testWidgets('기록이 있는데 최근 15분이 조용하면 ‘최근 15분 동안’으로 안내하고 그래프는 그대로, 다시 누르면 결론 한 줄 (S8.live, REVIEW R2)', (tester) async {
+    await openDashboard(tester);
+    Future<void> miss(String student) async {
+      backend.recordMiss(classId: room.id, studentId: student, slide: 1, at: now);
+      await settle(tester);
+    }
+
+    Future<void> goTo(int minutes) async {
+      now = start.add(Duration(minutes: minutes));
+      await tester.pump(const Duration(seconds: 1)); // 1초마다 다시 그림
+    }
+
+    await miss('s1');
+    await goTo(14); // 첫 기록이 그래프의 맨 왼쪽 막대
+    expect(find.text('지금 슬라이드 1에서 가장 많이 놓쳤어요'), findsOneWidget);
+
+    await goTo(15); // 첫 기록이 그래프 밖으로 나감
+    expect(find.text('아직 놓친 학생이 없어요'), findsNothing);
+    expect(find.text('최근 15분 동안 놓친 학생이 없어요'), findsOneWidget);
+    expect(find.byType(MissChart), findsOneWidget);
+
+    await miss('s2');
+    expect(find.text('지금 슬라이드 1에서 가장 많이 놓쳤어요'), findsOneWidget);
+    expect(find.text('최근 15분 동안 놓친 학생이 없어요'), findsNothing);
   });
 
   testWidgets('[다음]/[이전]을 누르면 번호가 바로 바뀌고 학생 쪽 수업 정보에도 저장된다 (S8.slide_changed, R3)', (tester) async {
