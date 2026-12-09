@@ -262,6 +262,7 @@ class _LikeChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: selected ? '공감 $count, 공감했어요' : '공감 $count',
+      onTap: onTap, // excludeSemantics가 안쪽 ‘누르기’까지 가려서 다시 넣는다(N6, REVIEW R6)
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,

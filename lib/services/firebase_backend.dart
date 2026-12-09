@@ -147,6 +147,24 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
 
   // ── ClassService ─────────────────────────────────────────
 
+  /// 기다리는 쓰기: [kServerTimeout] 안에 서버가 받거나, 아예 저장되지 않는다(REVIEW R10).
+  /// 보통 쓰기(set·update)는 기다리다 포기해도 기기에 남아 나중에 보내진다 — 실패했다고 알린 뒤에 수업이 생기거나 끝난다.
+  /// 트랜잭션은 기기에 남지 않는다. 저장 직전에 [check]를 서버에서 한 번 읽어, 그사이 포기했으면 저장하지 않는다.
+  /// 남는 틈: 저장 요청을 이미 보냈는데 그 응답만 10초 넘게 늦는 경우.
+  Future<void> _saveOrFail(DocumentReference<Map<String, dynamic>> check, void Function(Transaction) write) async {
+    var gaveUp = false;
+    try {
+      await _db.runTransaction((tx) async {
+        await tx.get(check);
+        if (gaveUp) throw StateError('기다리다 포기한 저장이에요');
+        write(tx);
+      }).timeout(kServerTimeout);
+    } on TimeoutException {
+      gaveUp = true;
+      rethrow;
+    }
+  }
+
   @override
   Future<ClassRoom> createClass({required String title, required String ownerId}) async {
     final trimmed = checkClassTitle(title);
@@ -162,24 +180,37 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
           .get(_fromServer)
           .timeout(kServerTimeout);
       if (taken.docs.isNotEmpty) continue;
-      // 수업 문서와 ‘내 수업 목록’ 한 줄을 한 번에 쓴다(일괄 쓰기 — 둘 다 되거나 둘 다 안 됨, A4).
+      // 수업 문서와 ‘내 수업 목록’ 한 줄을 한 번에 쓴다(둘 다 되거나 둘 다 안 됨, A4).
       final ref = _classes.doc();
-      final batch = _db.batch()
-        ..set(ref, {
-          'title': trimmed,
-          'code': code,
-          'ownerId': ownerId,
-          'currentSlide': 1,
-          'status': 'live',
-          'createdAt': FieldValue.serverTimestamp(),
-        })
-        ..set(_myClasses(ownerId).doc(ref.id), {
-          'role': 'professor',
-          'title': trimmed,
-          'joinedAt': Timestamp.fromDate(DateTime.now()),
-        });
-      await batch.commit().timeout(kServerTimeout);
-      return _toRoom(await ref.get());
+      final now = DateTime.now();
+      await _saveOrFail(
+        ref,
+        (tx) => tx
+          ..set(ref, {
+            'title': trimmed,
+            'code': code,
+            'ownerId': ownerId,
+            'currentSlide': 1,
+            'status': 'live',
+            'createdAt': FieldValue.serverTimestamp(),
+          })
+          ..set(_myClasses(ownerId).doc(ref.id), {
+            'role': 'professor',
+            'title': trimmed,
+            'joinedAt': Timestamp.fromDate(now),
+          }),
+      );
+      // 저장한 문서를 다시 읽지 않는다 — 그 읽기가 실패하면 수업은 생겼는데 실패했다고 알리게 된다(REVIEW R10).
+      // createdAt은 우선 기기 시각이고, 대시보드가 watchClass로 서버 시각을 받는다.
+      return ClassRoom(
+        id: ref.id,
+        title: trimmed,
+        code: code,
+        ownerId: ownerId,
+        currentSlide: 1,
+        status: ClassStatus.live,
+        createdAt: now,
+      );
     }
     throw StateError('코드를 만들지 못했어요');
   }
@@ -228,10 +259,8 @@ class FirebaseBackend implements ClassService, MissService, QuestionService {
 
   @override
   Future<void> endClass(String classId) async {
-    // 먼저 서버에 닿는지 확인한다. 끊긴 채로 update만 하면 Future가 끝나지 않고,
-    // 나중에 연결될 때 몰래 종료되는 일이 생긴다.
-    await _classes.doc(classId).get(_fromServer).timeout(kServerTimeout);
-    await _classes.doc(classId).update({'status': 'ended'}).timeout(kServerTimeout);
+    final ref = _classes.doc(classId);
+    await _saveOrFail(ref, (tx) => tx.update(ref, {'status': 'ended'}));
   }
 
   @override
