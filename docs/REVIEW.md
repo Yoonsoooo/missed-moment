@@ -19,11 +19,11 @@
 
 | ID | 문제 | 담당 | 확인 | 위치 |
 |---|---|---|---|---|
-| R6 | **버튼에 화면 읽기 기능용 ‘누르기’ 동작이 없다(N6).** `AppButton`·`_RoleCard`(은재), `MissButton`·공감 칩(윤수). `ClassTabBar`처럼 `Semantics`에 `onTap`을 넣으면 된다. 기기가 터치를 흉내 내서 눌릴 수도 있어 실제 영향은 폰에서 확인 필요 | 은재·윤수 | 재현 | `app_button.dart:103`, `role_select_screen.dart:139`, `miss_button.dart:74`, `question_board_screen.dart:196` |
+| R6 (윤수 ✅) | **[윤수 부분 고침 2026-12-09, 은재 `AppButton`·`_RoleCard` 남음]** **버튼에 화면 읽기 기능용 ‘누르기’ 동작이 없다(N6).** `AppButton`·`_RoleCard`(은재), `MissButton`·공감 칩(윤수). `ClassTabBar`처럼 `Semantics`에 `onTap`을 넣으면 된다. 기기가 터치를 흉내 내서 눌릴 수도 있어 실제 영향은 폰에서 확인 필요 | 은재·윤수 | 재현 | `app_button.dart:103`, `role_select_screen.dart:139`, `miss_button.dart:74`, `question_board_screen.dart:196` |
 | R7 ✅ | **[고침 2026-12-08]** **실시간 구독이 실패해도 S5·S8은 아무 안내가 없다.** 처리되지 않은 오류가 나고, S8은 “아직 놓친 학생이 없어요”로 보인다(S5.error) | 윤수 | 재현 | `dashboard_screen.dart:86`, `in_class_screen.dart:85`·`259` |
 | R8 ✅ | **[고침 2026-12-08]** **끊겼을 때 ‘연결되면 보낼게요’ 문구가 없다**(S5.offline_queued). 띠와 ‘기록됨’은 나온다 | 윤수 | 재현 | `in_class_screen.dart:190` |
 | R9 ✅ | **[고침 2026-12-08]** **대시보드를 열 때 급증 배너가 잘못 뜰 수 있다.** 참여 인원이 아직 0명으로 잡혀 40명 수업에서 3명만 눌러도 떴다(인원이 늦게 올 때) | 윤수 | 재현 | `dashboard_screen.dart:131` |
-| R10 | **응답이 10초 넘게 늦으면 ‘실패’라고 알린 뒤에 실제로 저장될 수 있다.** 수업이 두 개 생기거나, 실패라고 했는데 수업이 끝날 수 있다 | 윤수 | 읽음 | `firebase_backend.dart:177`·`222` |
+| R10 ✅ | **[고침 2026-12-09, 에뮬레이터로 확인]** **응답이 10초 넘게 늦으면 ‘실패’라고 알린 뒤에 실제로 저장될 수 있다.** 수업이 두 개 생기거나, 실패라고 했는데 수업이 끝날 수 있다 | 윤수 | 읽음 | `firebase_backend.dart:177`·`222` |
 | R11 | **좁은 화면·큰 글씨에서 넘친다.** S2 코드 칸은 폭 320에서 32px, S3 코드 줄은 폭 360·글씨 200%에서 4.5px(실제 글꼴 기준). `AppButton`은 높이가 고정이라 200%에서 작은 버튼 글자 아래가 잘리고 [다음 슬라이드]가 ‘다음 …’으로 줄어든다 | 은재 | 재현 | `code_input.dart:118`, `create_class_screen.dart:195`, `app_button.dart:77` |
 | R12 | **같은 브라우저에서 같은 주소로 탭 두 개를 열면 반영이 늦을 수 있다.** 교수·학생 탭을 함께 열었을 때 교수 그래프에 약 25초 뒤 반영됐다(한 번 봄). 주소가 다른 탭끼리는 2초 안. 탭들이 서버 연결 하나를 나눠 쓰는 설정(`enableWebPersistence`)이 원인으로 보이지만 확인하지 않았다. **시연은 서로 다른 기기나 브라우저로 한다** | 윤수 | 실제 Firebase | `firebase_backend.dart:52` |
 

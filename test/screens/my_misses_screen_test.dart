@@ -5,6 +5,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:missed_moment/screens/in_class_screen.dart';
 import 'package:missed_moment/services/fake_backend.dart';
@@ -403,6 +404,19 @@ void main() {
     backend.online = true;
     await settle(tester);
     expect(find.text(queued), findsNothing);
+  });
+
+  testWidgets('[놓쳤어요]는 화면 읽기 기능으로도 누를 수 있고, 쿨다운 중에는 누를 수 없다 (N6, REVIEW R6)', (tester) async {
+    final handle = tester.ensureSemantics();
+    await openClass(tester);
+    tester.semantics.tap(find.semantics.byLabel('놓쳤어요'));
+    await settle(tester);
+    expect((await tester.runAsync(() => backend.watchMisses(room.id).first))!, hasLength(1));
+
+    final cooling = find.semantics.byLabel(RegExp('^기록됨, '));
+    expect(cooling, findsOne);
+    expect(cooling.evaluate().single.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+    handle.dispose();
   });
 
   testWidgets('수업 중에 서버가 거절하면 다시 눌러 달라고 알리고 바로 다시 누를 수 있다 (S5)', (tester) async {

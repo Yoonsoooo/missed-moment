@@ -75,6 +75,8 @@ class MissButton extends StatelessWidget {
           button: true,
           enabled: ready,
           label: semanticsLabel ?? '놓쳤어요',
+          // excludeSemantics가 안쪽 Pressable의 ‘누르기’까지 가려서, 화면 읽기 기능용으로 여기에 다시 넣는다(N6, REVIEW R6).
+          onTap: ready ? onPressed : null,
           excludeSemantics: true,
           child: SizedBox.square(
             dimension: _outer,

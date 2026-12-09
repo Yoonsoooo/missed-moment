@@ -211,6 +211,18 @@ void main() {
     expect((await stored(tester)).single.likedBy, isEmpty);
   });
 
+  testWidgets('공감 칩은 화면 읽기 기능으로도 누를 수 있다 (N6, REVIEW R6)', (tester) async {
+    final handle = tester.ensureSemantics();
+    await openClass(tester);
+    await otherAsks(tester, '공감할 질문');
+    await goQuestions(tester);
+
+    tester.semantics.tap(find.semantics.byLabel('공감 0'));
+    await settle(tester);
+    expect((await stored(tester)).single.likedBy, {me});
+    handle.dispose();
+  });
+
   testWidgets('공감이 거절되면 원래대로 + 토스트 (S7.liked)', (tester) async {
     await openClass(tester);
     await otherAsks(tester, '공감할 질문');
